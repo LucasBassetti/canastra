@@ -1,10 +1,13 @@
+import { useDndContext } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useRef } from "react";
 import type { Card, CardId } from "../../../engine/cards";
 import { t } from "../../i18n/pt-BR";
+import { EASE_OUT } from "../../lib/motion";
 import { PlayingCard } from "../../ui/PlayingCard";
 import type { HandGroup } from "./handGroups";
+import { useFlip } from "./useFlip";
 
 const SINGLE_ROW_MAX = 8;
 const TWO_ROWS_MAX = 24;
@@ -53,9 +56,15 @@ export function HandView(props: HandViewProps) {
   });
 
   const rows = splitRows(cards);
+  const root = useRef<HTMLElement>(null);
+  // While dragging, dnd-kit moves the cards itself.
+  const dragging = useDndContext().active !== null;
+  useFlip(root, ids.join(), dragging);
 
   return (
     <section
+      ref={root}
+      data-fly="hand"
       aria-label={t.table.yourHand}
       className="px-2 pt-4 [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] [--row-w:calc(min(100vw,520px)-40px)]"
     >
@@ -104,6 +113,7 @@ function SortableCard({
     <button
       ref={setNodeRef}
       type="button"
+      data-flip-id={card.id}
       {...attributes}
       {...listeners}
       aria-pressed={selected}
@@ -114,7 +124,8 @@ function SortableCard({
       }}
       style={{
         transform: CSS.Translate.toString(transform),
-        transition,
+        // dnd-kit's own transition plus a quick lift when the card is selected.
+        transition: [transition, `translate 160ms ${EASE_OUT}`].filter(Boolean).join(", "),
         touchAction: "none",
         marginLeft: first ? undefined : FIT_OVERLAP,
       }}

@@ -99,6 +99,26 @@ describe("laying down and the opening minimum (REGRAS §6.1)", () => {
     expect(r.ok ? null : r.error).toEqual({ code: "OPENING_MINIMUM_NOT_MET", needed: 80, got: 15 });
   });
 
+  it("counts only card values, never canasta bonuses (clean or dirty)", () => {
+    // Clean canasta 3♥–9♥ = 45 card points (+500 bonus that must not count).
+    const clean = setupGame({ hands: { 1: "H3 H4 H5 H6 H7 H8 H9 C9 D4" }, phase: "play" });
+    const r1 = act(clean, 1, {
+      type: "commitTurn",
+      plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a", "H6a", "H7a", "H8a", "H9a"] }],
+      discard: "C9a",
+    });
+    expect(r1.ok ? null : r1.error).toEqual({ code: "OPENING_MINIMUM_NOT_MET", needed: 80, got: 45 });
+
+    // Dirty canasta 3♠ 4♠ JK 6♠ 7♠ 8♠ 9♠ = 60 card points (+250 bonus that must not count).
+    const dirty = setupGame({ hands: { 1: "S3 S4 JK S6 S7 S8 S9 C9 D4" }, phase: "play" });
+    const r2 = act(dirty, 1, {
+      type: "commitTurn",
+      plays: [{ type: "newMeld", cardIds: ["S3a", "S4a", "JK1", "S6a", "S7a", "S8a", "S9a"] }],
+      discard: "C9a",
+    });
+    expect(r2.ok ? null : r2.error).toEqual({ code: "OPENING_MINIMUM_NOT_MET", needed: 80, got: 60 });
+  });
+
   it("accepts an opening that reaches the minimum across several melds", () => {
     // J♥ Q♥ K♥ A♥ = 45 and 7♠ 8♠ 9♠ 10♠ = 35 → 80
     const s = setupGame({ hands: { 1: "HJ HQ HK HA S8 S9 S10 S7 C3 D4" }, phase: "play" });

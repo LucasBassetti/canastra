@@ -36,3 +36,10 @@ export const isStandalone = () =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+/**
+ * iPhone browsers other than Safari (Chrome, Firefox, the WhatsApp/Instagram/Facebook in-app
+ * browsers) can't add the site to the home screen the usual way.
+ */
+export const isIOSOtherBrowser = () =>
+  isIOS() && /CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|Line\/|GSA\//i.test(navigator.userAgent);

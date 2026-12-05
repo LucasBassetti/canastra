@@ -13,6 +13,7 @@ import { type Action, nextSeat, otherTeam, type Play } from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
+import { bestOpeningMelds } from "./opening";
 import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
 
 const LATE_GAME_STOCK = 15;
@@ -62,6 +63,9 @@ function chooseDraw(view: PlayerView): Action {
   return plays ? { type: "takeDiscardPile", plays } : { type: "drawFromStock" };
 }
 
+/** Hand cards a pile take must leave so the turn can still end with a discard and a card kept. */
+export const keepAfterTake = (view: PlayerView) => Math.max(0, 2 - (view.discardPile.length - 1));
+
 export function planTake(view: PlayerView, top: Card): Play[] | null {
   const ctx = context(view);
   const opened = ctx.opened;
@@ -82,10 +86,12 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
     const first: Play = { type: "newMeld", cardIds: withTop.map((c) => c.id) };
     if (opened) candidates.push([first]);
     else {
-      // Opening through the pile: add every other meld the hand can make.
+      // Opening through the pile: add the other melds worth the most points that still leave
+      // a card to discard and one to keep (the rest of the pile joins the hand too).
       const rest = without(view.hand, withTop);
-      const extra = planNewMelds(rest, true);
-      candidates.push([first, ...extra.plays]);
+      const best = bestOpeningMelds(rest, keepAfterTake(view), withTop.length >= 7);
+      candidates.push([first, ...best.plays]);
+      candidates.push([first, ...planNewMelds(rest, true).plays]);
     }
   }
 
