@@ -442,11 +442,11 @@ describe("stock exhaustion (REGRAS §8.2)", () => {
     expect(s.history[0]?.teams.A.total).toBe(-250);
   });
 
-  it("scores 0 for both when neither team has a clean canasta", () => {
+  it("gives −250 to both when neither team has a clean canasta", () => {
     let s = setupGame({ hands: { 1: "C9 S4" }, stock: "D6", melds: { B: ["H3 H4 H5"] } });
     s = okState(act(s, 1, { type: "drawFromStock" }));
     s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
-    expect(s.scores).toEqual({ A: 0, B: 0 });
+    expect(s.scores).toEqual({ A: -250, B: -250 });
   });
 });
 

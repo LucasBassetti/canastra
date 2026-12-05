@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n/pt-BR";
-import { fitMeldCardWidth, MELD_CARD_MAX, meldsHeight } from "./fitMelds";
+import { fitMeldCardWidth, MELD_CARD_MAX, MELD_CARD_MIN, meldsHeight } from "./fitMelds";
 import { MeldView } from "./MeldView";
 import { MemberChip } from "./MemberChip";
 import { DROP_NEW_MELD, useDropTarget } from "./TableDnd";
@@ -68,7 +68,21 @@ export function TeamPanel({
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     slot.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
   }, [showSlot]);
-  const cardWidth = box.width > 0 ? fitMeldCardWidth(lengths, box.width, box.height) : MELD_CARD_MAX;
+  const fitted = box.width > 0 ? fitMeldCardWidth(lengths, box.width, box.height) : MELD_CARD_MAX;
+  // Safety net: if the browser still wraps the melds into more rows than the math expected
+  // (fonts, sub-pixel widths), step the cards down until nothing is cut off.
+  const [shrink, setShrink] = useState(0);
+  const fitKey = `${lengths.join()}|${box.width}|${box.height}`;
+  const [shrinkKey, setShrinkKey] = useState(fitKey);
+  if (shrinkKey !== fitKey) {
+    setShrinkKey(fitKey);
+    setShrink(0);
+  }
+  const cardWidth = Math.max(MELD_CARD_MIN, fitted - shrink);
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (el && cardWidth > MELD_CARD_MIN && el.scrollHeight > el.clientHeight + 1) setShrink((s) => s + 1);
+  });
   // Taller share for the side with more cards on the table; an empty side keeps just its header.
   // Share of the height = what this panel needs at full card size (header + its rows of melds).
   // Both panels use the same rule, so when space is short they shrink by the same proportion

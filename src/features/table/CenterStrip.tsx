@@ -11,6 +11,7 @@ export type StatusAction = {
   label: string;
   onPress: () => void;
   primary?: boolean;
+  disabled?: boolean;
   icon?: "undo" | "close" | "redraw" | "plus";
 };
 
@@ -33,9 +34,12 @@ type CenterStripProps = {
   pile: PileTarget;
   /** The pile accepts a single card dragged from the hand (discard). */
   pileDroppable?: boolean;
+  /** The pile's top card fits our hand and can be taken now: the pile, not the stock, gets the cue. */
+  pileFits?: boolean;
 };
 
 const TARGET_RING = "rounded-[10px] outline-[3px] outline-offset-2 outline-turn outline-solid";
+const FIT_RING = "rounded-[10px] outline-[3px] outline-offset-2 outline-[#4ade80] outline-solid";
 const LABEL_BASE = "whitespace-nowrap text-[12px] font-bold uppercase tracking-wide";
 const LABEL = `${LABEL_BASE} text-white/80`;
 
@@ -46,8 +50,11 @@ export function CenterStrip(props: CenterStripProps) {
   const pileDrop = useDropTarget(DROP_PILE, props.pileDroppable ?? false);
   const top = visiblePile.at(-1) ?? null;
 
+  // A big call to action (Pegar lixo, Bater) gets its own full-width row under the strip:
+  // the status panel is too narrow for it on small phones.
+  const wideActions = props.actions.some((a) => a.primary);
   return (
-    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2.5 px-3 py-1.5">
+    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-2 px-3 py-1.5">
       <button
         type="button"
         onClick={stock.onPress}
@@ -56,7 +63,9 @@ export function CenterStrip(props: CenterStripProps) {
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
         {/* When it's time to draw, the stock pulses and hops so it's the obvious next tap. */}
-        <span className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} draw-cue` : ""}`}>
+        <span
+          className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} ${props.pileFits ? "" : "draw-cue"}` : ""}`}
+        >
           <PlayingCard card={null} size="pile" />
           <span className="absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full border-2 border-felt-950 bg-white px-1.5 text-[16px] font-extrabold text-ink-black tabular-nums">
             {stockCount}
@@ -97,7 +106,7 @@ export function CenterStrip(props: CenterStripProps) {
             )}
           </>
         )}
-        {props.actions.length > 0 && <ActionRow actions={props.actions} />}
+        {props.actions.length > 0 && !wideActions && <ActionRow actions={props.actions} />}
       </section>
 
       <button
@@ -109,7 +118,9 @@ export function CenterStrip(props: CenterStripProps) {
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
         <span
-          className={`relative ${pile.enabled || pileDrop.fits ? TARGET_RING : ""} ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
+          className={`relative ${
+            props.pileFits ? `${FIT_RING} pile-cue` : pile.enabled || pileDrop.fits ? TARGET_RING : ""
+          } ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
         >
           {top === null ? (
             <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
@@ -120,7 +131,10 @@ export function CenterStrip(props: CenterStripProps) {
                   <PlayingCard card={visiblePile.at(-2) ?? null} size="pile" />
                 </span>
               )}
-              <PlayingCard card={top} size="pile" />
+              {/* Keyed by card so a newly discarded card that fits replays the pop. */}
+              <span key={top.id} className={`block ${props.pileFits ? "pile-pop" : ""}`}>
+                <PlayingCard card={top} size="pile" />
+              </span>
             </>
           )}
         </span>
@@ -129,24 +143,33 @@ export function CenterStrip(props: CenterStripProps) {
             <LockIcon />
             {t.table.discardPileLocked}
           </span>
+        ) : props.pileFits ? (
+          <span className={`${LABEL_BASE} text-[#4ade80]`}>
+            {t.table.takeLabel} · {discardPile.length}
+          </span>
         ) : (
           <span className={LABEL}>
             {t.table.discardPile} · {discardPile.length}
           </span>
         )}
       </button>
+      {wideActions && (
+        <div className="col-span-3">
+          <ActionRow actions={props.actions} />
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * Buttons inside the status panel. With two, the secondary one shrinks to an icon so both fit;
- * its name stays available to screen readers.
+ * Status buttons. With two, the secondary one shrinks to an icon; its name stays available to
+ * screen readers.
  */
 function ActionRow({ actions }: { actions: StatusAction[] }) {
   const crowded = actions.length > 1;
   return (
-    <div className="mt-0.5 flex w-full items-center justify-center gap-1.5">
+    <div className="flex w-full items-center justify-center gap-2">
       {actions.map((a) => {
         const iconOnly = crowded && !a.primary && a.icon !== undefined;
         return (
@@ -154,15 +177,19 @@ function ActionRow({ actions }: { actions: StatusAction[] }) {
             key={a.label}
             type="button"
             onClick={a.onPress}
+            disabled={a.disabled}
             aria-label={iconOnly ? a.label : undefined}
             title={iconOnly ? a.label : undefined}
-            // Primary actions are the big yellow call to action; secondary ones stay quiet.
-            className={`flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap ${
+            // Primary actions are the big yellow call to action (grey while not allowed yet);
+            // secondary ones are a quiet square of the same height, or a text link when alone.
+            className={`flex items-center justify-center gap-1.5 whitespace-nowrap transition-[scale] duration-100 active:scale-[0.96] ${
               a.primary
-                ? "h-10 rounded-xl bg-turn px-3.5 text-[16px] font-extrabold text-ink-black"
-                : `h-9 rounded-lg text-[14px] font-semibold text-white/75 underline-offset-4 ${
-                    iconOnly ? "w-9 bg-white/8" : "px-2 underline"
+                ? `h-12 min-w-0 flex-1 rounded-xl px-3 text-[18px] font-extrabold ${
+                    a.disabled ? "bg-white/12 text-white/45" : "bg-turn text-ink-black"
                   }`
+                : iconOnly
+                  ? "size-12 shrink-0 rounded-xl bg-white/10 text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]"
+                  : "h-9 shrink-0 rounded-lg px-2 text-[14px] font-semibold text-white/75 underline underline-offset-4"
             }`}
           >
             {a.icon && <ActionIcon icon={a.icon} />}

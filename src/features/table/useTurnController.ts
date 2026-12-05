@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { analyzeTake, type TakeAnalysis } from "../../../bot/suggest";
-import type { Card, CardId } from "../../../engine/cards";
+import { type Card, type CardId, cardPoints } from "../../../engine/cards";
 import { arrangeMeld, type Meld } from "../../../engine/melds";
 import {
   type PlayContext,
@@ -29,6 +29,10 @@ export type TurnController = {
   drawnCardId: CardId | null;
   /** Whether the top of the discard pile works for us (shown on the pile and in hints). */
   takeAnalysis: TakeAnalysis;
+  /** Before the team opens, when the pile fits: points the suggested take lays down (pile card included). */
+  pileOpeningPoints: number | null;
+  /** Before the team opens: points laid down this turn (pile card included) against the minimum. */
+  opening: { laid: number; need: number } | null;
   /** Plays laid down this turn but not sent yet (shared live with the table). */
   stagedPlays: Play[];
   hint: string;
@@ -250,6 +254,11 @@ export function useTurnController(
     setError(null);
   };
 
+  const takeCheck =
+    taking && staged.length > 0
+      ? resolveTakeDiscardPile(context(view.hand, false), view.discardPile, staged)
+      : null;
+
   const confirmTake = () => {
     const r = resolveTakeDiscardPile(context(view.hand, false), view.discardPile, staged);
     if (!r.ok) return fail(r.error);
@@ -275,33 +284,28 @@ export function useTurnController(
     undo: (playPhase || taking) && !busy && staged.length > 0,
     goOut: playPhase && !busy && emptyHand && hasCleanCanasta(preview.melds),
     redraw: playPhase && !busy && view.turn.canRedraw && staged.length === 0,
-    confirmTake: taking && !busy && staged.length > 0,
+    confirmTake: taking && !busy && takeCheck?.ok === true,
   };
 
   // ------------------------------------------------------------------ hint
   const topName = top ? t.cardName(top.rank, top.suit) : "";
-  // The hand bar already shows opening progress; mention it here only once cards are staged.
-  const openingNote =
-    !opened && preview.laidPoints > 0 ? `${t.hints.openingMinimum(minimum, preview.laidPoints)} · ` : "";
   let hint = "";
   if (drawPhase && !taking) {
     // The status panel says whether the pile fits; the footer only says what to tap.
     hint = takeAnalysis.kind === "fits" ? t.hints.tapPileOrStock : t.hints.tapStock;
   } else if (taking) {
-    const suggested = takeAnalysis.kind === "fits" && staged === takeAnalysis.plays;
-    hint =
-      staged.length === 0
-        ? `${openingNote}${t.hints.takePile(topName)}`
-        : suggested
-          ? t.hints.pileSuggested
-          : t.hints.confirmTake;
+    if (staged.length === 0) hint = t.hints.takePile(topName);
+    else if (takeCheck?.ok) hint = t.hints.confirmTake;
+    else if (takeCheck?.error.code === "OPENING_MINIMUM_NOT_MET")
+      hint = t.hints.needMorePoints(minimum - preview.laidPoints);
+    else if (takeCheck) hint = messageForCode(takeCheck.error);
   } else if (playPhase) {
     if (can.goOut) hint = t.hints.canGoOut;
-    else if (selected.size === 0) hint = `${openingNote}${t.hints.selectCards}`;
+    else if (selected.size === 0) hint = t.hints.selectCards;
     else {
       const fits = fittingMeldIds.size > 0;
       if (selected.size === 1) hint = fits ? t.hints.oneSelectedFits : t.hints.oneSelected;
-      else if (selectionFormsMeld) hint = `${openingNote}${fits ? t.hints.newMeldOrFits : t.hints.newMeld}`;
+      else if (selectionFormsMeld) hint = fits ? t.hints.newMeldOrFits : t.hints.newMeld;
       else hint = fits ? t.hints.tapMarkedMeld : t.hints.noFit;
     }
   }
@@ -317,6 +321,17 @@ export function useTurnController(
     drawnCardId: playPhase ? view.turn.drawnCardId : null,
     takeAnalysis,
     stagedPlays: staged,
+    pileOpeningPoints:
+      drawPhase && !taking && !opened && takeAnalysis.kind === "fits" && top
+        ? takeAnalysis.plays
+            .flatMap((p) => p.cardIds)
+            .map((id) => [...view.hand, top].find((card) => card.id === id))
+            .reduce((sum, card) => sum + (card ? cardPoints(card) : 0), 0)
+        : null,
+    opening:
+      !opened && (taking || playPhase) && staged.length > 0
+        ? { laid: preview.laidPoints, need: minimum }
+        : null,
     fittingMeldIds,
     fitsMeld,
     formsMeld,

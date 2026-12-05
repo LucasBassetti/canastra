@@ -13,6 +13,8 @@ const notOpened = params.has("abrir");
 const crowded = params.has("cheia");
 // /dev/mesa?desigual: many melds for them, only two for us.
 const lopsided = params.has("desigual");
+// /dev/mesa?lixo: nobody has opened, the pile's A♣ opens with four melds (minimum 100).
+const pileOpening = params.has("lixo");
 
 const openedTable = setupGame({
   hands: {
@@ -45,6 +47,23 @@ const notOpenedTable = setupGame({
   phase: "play",
   scores: { A: 0, B: 250 },
 });
+const pileOpeningTable = (() => {
+  const state = setupGame({
+    hands: {
+      0: "S3 S9 HA H2 S2 H6 H9 C6 C2 C8 CQ CK DJ DQ H2",
+      1: "D3 D4 D5",
+      2: "D6 D7 D8",
+      3: "S4 S5 S6",
+    },
+    stock: "HK DK SK",
+    pile: "D10 C3 SJ CA",
+    turnSeat: 0,
+    phase: "draw",
+    scores: { A: 2895, B: 4325 },
+  });
+  state.round.openingMinimum.A = 100;
+  return state;
+})();
 function buildCrowdedTable(ourMelds: string[] = CROWDED_TABLE.ourMelds) {
   const state = setupGame({
     hands: { 0: CROWDED_TABLE.myHand },
@@ -69,13 +88,15 @@ function buildCrowdedTable(ourMelds: string[] = CROWDED_TABLE.ourMelds) {
   round.stock = rest;
   return state;
 }
-const state = lopsided
-  ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
-  : crowded
-    ? buildCrowdedTable()
-    : notOpened
-      ? notOpenedTable
-      : openedTable;
+const state = pileOpening
+  ? pileOpeningTable
+  : lopsided
+    ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
+    : crowded
+      ? buildCrowdedTable()
+      : notOpened
+        ? notOpenedTable
+        : openedTable;
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },
