@@ -46,3 +46,18 @@ describe("analyzeTake", () => {
     if (r.kind === "fits") expect(r.plays[0]?.cardIds).toContain("HJb");
   });
 });
+
+describe("analyzeTake suggestion size", () => {
+  it("suggests only the melds needed to open, highest points first", () => {
+    // Top 6♥ with 4♥ 5♥ (15 pts) + J♠ Q♠ K♠ A♠ (45) + 8♦ 9♦ 10♦ (30) + 3♣ 4♣ 5♣ (15). Need 80.
+    const r = analyze({
+      hands: { 1: "H4 H5 SJ SQ SK SA D8 D9 D10 C3 C4 C5 S2 D3" },
+      pile: "H6",
+    });
+    expect(r.kind).toBe("fits");
+    if (r.kind !== "fits") return;
+    // 15 + 45 + 30 = 90 ≥ 80: the 3♣ 4♣ 5♣ run stays in hand.
+    expect(r.plays).toHaveLength(3);
+    expect(r.plays.flatMap((p) => p.cardIds)).not.toContain("C3a");
+  });
+});

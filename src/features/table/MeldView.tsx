@@ -11,9 +11,11 @@ type MeldViewProps = {
   onPress?: () => void;
   /** True for melds that appear after the table is on screen: their cards animate in. */
   animateOnMount?: boolean;
+  /** White outline marking the meld as a place to add the selected cards. */
+  outlined?: boolean;
 };
 
-export function MeldView({ meld, onPress, animateOnMount = false }: MeldViewProps) {
+export function MeldView({ meld, onPress, animateOnMount = false, outlined = false }: MeldViewProps) {
   const freshIds = useNewIds(
     meld.cards.map((c) => c.id),
     animateOnMount,
@@ -53,14 +55,19 @@ export function MeldView({ meld, onPress, animateOnMount = false }: MeldViewProp
         type="button"
         onClick={onPress}
         aria-label={label}
-        className={`relative rounded-[6px] outline-offset-2 ${meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : "outline-2 outline-white/80 outline-solid"}`}
+        className={`relative rounded-[6px] outline-offset-2 ${meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : outlined ? "outline-2 outline-white/80 outline-solid" : ""}`}
       >
         {content}
       </button>
     );
   }
   return (
-    <div role="img" aria-label={label} className="relative">
+    <div
+      role="img"
+      aria-label={label}
+      // Someone else's meld still being laid down: dashed, like our own staged melds.
+      className={`relative rounded-[6px] outline-offset-2 ${meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : ""}`}
+    >
       {content}
     </div>
   );

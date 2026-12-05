@@ -20,15 +20,15 @@ const id = (state: GameState, seat: Seat, code: string) => {
 describe("createGame", () => {
   const game = createGame("seed");
 
-  it("deals 15 cards to each player and leaves 48 in the stock", () => {
+  it("deals 15 cards to each player and leaves 46 in the stock", () => {
     expect(game.round.hands.map((h) => h.length)).toEqual([15, 15, 15, 15]);
-    expect(game.round.stock).toHaveLength(48);
+    expect(game.round.stock).toHaveLength(46);
     expect(game.round.discardPile).toHaveLength(0);
   });
 
-  it("conserves all 108 cards", () => {
+  it("conserves all 106 cards", () => {
     const all = [...game.round.stock, ...game.round.hands.flat()].map((c) => c.id);
-    expect(new Set(all).size).toBe(108);
+    expect(new Set(all).size).toBe(106);
   });
 
   it("starts with the player left of the dealer", () => {
@@ -400,6 +400,6 @@ describe("projectView", () => {
     for (const card of game.round.stock) expect(json.includes(`"${card.id}"`)).toBe(false);
     expect(view.hand).toHaveLength(15);
     expect(view.handCounts).toEqual([15, 15, 15, 15]);
-    expect(view.stockCount).toBe(48);
+    expect(view.stockCount).toBe(46);
   });
 });

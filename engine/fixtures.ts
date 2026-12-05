@@ -16,5 +16,5 @@ export const CROWDED_TABLE = {
     "S7 S8 S9",
     "D2 D3 D4",
   ],
-  myHand: "SA S2 S4 S5 S7 S10 HA H2 H5 H6 H9 HK C2 C3 C5 C9 C10 D5 D6 D8 DA JK",
+  myHand: "SA S2 S4 S5 S7 S10 HA H2 H5 H6 H9 HK C2 C3 C5 C9 C10 D5 D6 D8 DA C8",
 };

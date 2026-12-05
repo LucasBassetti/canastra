@@ -1,4 +1,4 @@
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n/pt-BR";
 import { fitMeldCardWidth, MELD_CARD_MAX } from "./fitMelds";
 import { MeldView } from "./MeldView";
@@ -14,6 +14,10 @@ type TeamPanelProps = {
   onMeldPress?: (meldId: string) => void;
   /** Once the table is on screen, newly laid cards animate in. */
   animateNew: boolean;
+  /** Cards are selected and can be added: outline the melds as targets. */
+  extendable?: boolean;
+  /** Shown when 3+ cards are selected: a dashed slot that lays them down as a new meld. */
+  onNewMeld?: () => void;
 };
 
 const SIDE_STYLES: Record<TeamSide, { panel: string; title: string }> = {
@@ -22,7 +26,16 @@ const SIDE_STYLES: Record<TeamSide, { panel: string; title: string }> = {
 };
 
 /** One team: who is in it, its score and every meld it has laid down. */
-export function TeamPanel({ side, score, members, melds, onMeldPress, animateNew }: TeamPanelProps) {
+export function TeamPanel({
+  side,
+  score,
+  members,
+  melds,
+  onMeldPress,
+  animateNew,
+  extendable = false,
+  onNewMeld,
+}: TeamPanelProps) {
   const styles = SIDE_STYLES[side];
   const title = side === "us" ? t.table.us : t.table.them;
   const headingId = `team-${side}`;
@@ -39,7 +52,17 @@ export function TeamPanel({ side, score, members, melds, onMeldPress, animateNew
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const lengths = melds.map((m) => m.cards.length);
+  // The "new meld" slot takes the room of a three-card meld in the fit.
+  const lengths = [...melds.map((m) => m.cards.length), ...(onNewMeld ? [3] : [])];
+
+  // Bring the slot into view when it appears in a crowded panel.
+  const slot = useRef<HTMLButtonElement>(null);
+  const showSlot = onNewMeld !== undefined;
+  useEffect(() => {
+    if (!showSlot) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    slot.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [showSlot]);
   const cardWidth = box.width > 0 ? fitMeldCardWidth(lengths, box.width, box.height) : MELD_CARD_MAX;
   // Taller share for the side with more cards on the table; an empty side keeps just its header.
   const weight = 1 + lengths.reduce((sum, n) => sum + n, 0);
@@ -74,8 +97,29 @@ export function TeamPanel({ side, score, members, melds, onMeldPress, animateNew
               meld={meld}
               onPress={onMeldPress ? () => onMeldPress(meld.id) : undefined}
               animateOnMount={animateNew}
+              outlined={extendable}
             />
           ))}
+          {onNewMeld && (
+            <button
+              ref={slot}
+              type="button"
+              onClick={onNewMeld}
+              aria-label={t.actions.newMeldLabel}
+              // Sized like a three-card meld so the fit keeps it on screen.
+              className="new-meld-slot flex h-[calc(var(--meld-card-w)*1.4)] w-[calc(var(--meld-card-w)*1.94)] flex-col items-center justify-center rounded-[8px] border-[3px] border-dashed border-turn bg-turn/25 text-turn"
+            >
+              <span
+                aria-hidden="true"
+                className="text-[max(18px,calc(var(--meld-card-w)*0.6))] leading-none font-black"
+              >
+                +
+              </span>
+              <span className="text-[max(11px,calc(var(--meld-card-w)*0.27))] leading-tight font-extrabold">
+                {t.actions.newMeld}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </section>

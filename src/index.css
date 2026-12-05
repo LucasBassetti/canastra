@@ -91,3 +91,20 @@
     animation: card-highlight 1600ms ease-out both;
   }
 }
+
+/* The "new meld" slot pulses gently so it's easy to spot on a busy table. */
+@keyframes slot-pulse {
+  0%,
+  100% {
+    background-color: rgb(250 204 21 / 0.25);
+  }
+  50% {
+    background-color: rgb(250 204 21 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .new-meld-slot {
+    animation: slot-pulse 1400ms ease-in-out infinite;
+  }
+}

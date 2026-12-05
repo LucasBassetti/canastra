@@ -1,13 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import { chooseAction } from "../bot/index";
 import { applyAction } from "../engine/game";
-import type { Action, GameState, Seat } from "../engine/types";
+import { resolvePlays } from "../engine/plays";
+import { type Action, type GameState, type Seat, teamOf } from "../engine/types";
 import { projectView } from "../engine/view";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, query } from "./_generated/server";
 import { isOnline, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
-import { actionValidator } from "./validators";
+import { actionValidator, playValidator } from "./validators";
 
 const BOT_DRAW_DELAY_MS = 1200;
 const BOT_PLAY_DELAY_MS = 1800;
@@ -63,7 +64,7 @@ async function commit(
   const result = applyAction(game.state as GameState, seat as Seat, action);
   if (!result.ok) throw new ConvexError({ ...result.error });
   const version = result.state.version;
-  await ctx.db.patch(game._id, { state: result.state, version, takeover });
+  await ctx.db.patch(game._id, { state: result.state, version, takeover, draft: undefined });
   await ctx.db.insert("gameActions", { gameId: game._id, version, seat, action, byBot });
   await scheduleNextStep(ctx, { ...game, state: result.state, version, takeover }, room);
 }
@@ -89,7 +90,61 @@ export const view = query({
       roomCode: room.code,
       seats,
       view: projectView(game.state as GameState, seat as Seat),
+      draft: draftPreview(game),
     };
+  },
+});
+
+/** What the table sees of the current player's unsent melds, or null. */
+function draftPreview(game: Doc<"games">) {
+  const state = game.state as GameState;
+  const draft = game.draft;
+  if (!draft || draft.version !== game.version || state.status !== "playing") return null;
+  const seat = draft.seat as Seat;
+  const team = teamOf(seat);
+  const round = state.round;
+  // While taking the pile, the pile's top card is part of the draft.
+  const top = round.discardPile.at(-1);
+  const hand = top ? [...round.hands[seat], top] : round.hands[seat];
+  let n = 0;
+  const result = resolvePlays(
+    {
+      hand,
+      melds: round.melds[team],
+      opened: true,
+      openingMinimum: 0,
+      newMeldId: () => `draft-${++n}`,
+    },
+    draft.plays,
+  );
+  if (!result.ok) return null;
+  return {
+    seat,
+    team,
+    melds: result.value.melds,
+    newMeldIds: result.value.resolved.filter((r) => r.type === "laidDown").map((r) => r.meldId),
+  };
+}
+
+/** Shares the melds the player is laying down this turn, before sending them. */
+export const setDraft = mutation({
+  args: { token: v.string(), gameId: v.id("games"), version: v.number(), plays: v.array(playValidator) },
+  handler: async (ctx, { token, gameId, version, plays }) => {
+    const player = await requirePlayer(ctx, token);
+    const { game, room, state } = await loadGame(ctx, gameId);
+    const seat = seatOfPlayer(room, player._id);
+    if (
+      seat === -1 ||
+      game.version !== version ||
+      state.status !== "playing" ||
+      state.round.turnSeat !== seat
+    ) {
+      return; // stale or not this player's turn: nothing to share
+    }
+    const draft = plays.length > 0 ? { seat, version, plays } : undefined;
+    const preview = draft ? draftPreview({ ...game, draft }) : null;
+    if (draft && !preview) return; // never publish an invalid layout
+    await ctx.db.patch(game._id, { draft });
   },
 });
 

@@ -12,9 +12,9 @@ Documento de referência do jogo. O motor do jogo (validação de jogadas e pont
 
 ## 2. Baralho e distribuição
 
-- 2 baralhos completos + 4 jokers = **108 cartas**.
+- 2 baralhos completos + 2 jokers (coringões) = **106 cartas**.
 - Cada jogador recebe **15 cartas** (60 no total).
-- As 48 restantes formam o **monte** (compra), virado pra baixo.
+- As 46 restantes formam o **monte** (compra), virado pra baixo.
 - O **lixo** (pilha de descarte) começa vazio. Nenhuma carta é virada.
 - Quem dá as cartas muda a cada rodada, em sentido horário. Começa jogando quem está à esquerda de quem deu.
 

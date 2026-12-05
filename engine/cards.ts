@@ -5,7 +5,7 @@ export const SUITED_RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", 
 export type SuitedRank = (typeof SUITED_RANKS)[number];
 export type Rank = SuitedRank | "JOKER";
 
-/** Stable id, e.g. "H7a" / "H7b" for the two 7 of hearts, "JK1".."JK4" for jokers. */
+/** Stable id, e.g. "H7a" / "H7b" for the two 7 of hearts, "JK1" / "JK2" for the jokers. */
 export type CardId = string;
 
 export type Card = {
@@ -16,9 +16,9 @@ export type Card = {
 };
 
 const DECK_COPIES = ["a", "b"] as const;
-const JOKER_COUNT = 4;
+const JOKER_COUNT = 2;
 
-/** Two standard decks plus four jokers: 108 cards, unshuffled. */
+/** Two standard decks plus two jokers (coringões): 106 cards, unshuffled. */
 export function createDeck(): Card[] {
   const cards: Card[] = [];
   for (const copy of DECK_COPIES) {
@@ -75,7 +75,7 @@ const ID_PATTERN = /^([SHDC])(A|10|[2-9]|J|Q|K)([ab])$/;
 
 /** Inverse of the id scheme used by createDeck. Throws on unknown ids. */
 export function cardFromId(id: CardId): Card {
-  if (/^JK[1-4]$/.test(id)) return { id, rank: "JOKER", suit: null };
+  if (/^JK[12]$/.test(id)) return { id, rank: "JOKER", suit: null };
   const match = ID_PATTERN.exec(id);
   if (!match) throw new Error(`Unknown card id: ${id}`);
   return { id, rank: match[2] as SuitedRank, suit: match[1] as Suit };

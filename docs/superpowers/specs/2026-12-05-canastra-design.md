@@ -80,7 +80,7 @@ Dependency direction: `src` → `convex/_generated` + `engine`; `convex` → `en
 
 ### 5.1 Cards
 
-- 108 cards: 2 × 52 + 4 jokers. Each card has a stable id, e.g. `H7a`, `H7b`, `JK1`…`JK4`.
+- 106 cards: 2 × 52 + 2 jokers. Each card has a stable id, e.g. `H7a`, `H7b`, `JK1`, `JK2`.
 - `Card = { id, rank, suit }` with `rank ∈ A,2..10,J,Q,K,JOKER` and `suit ∈ S,H,D,C` (`null` for jokers).
 - Point values per `REGRAS.md` §3.1, in one table.
 
@@ -226,7 +226,7 @@ Manifest (name, short name, theme colors, 192/512 + maskable icons, `display: st
 
 ## 10. Testing
 
-- Engine: TDD. Unit tests per rule in `REGRAS.md`, scenario tests for scoring examples, fast-check properties (108 cards conserved, versions monotonic, views never leak hidden cards).
+- Engine: TDD. Unit tests per rule in `REGRAS.md`, scenario tests for scoring examples, fast-check properties (106 cards conserved, versions monotonic, views never leak hidden cards).
 - Bot: legality (never returns an invalid action across thousands of simulated games), win rate vs baseline.
 - Backend: `convex-test` for room flow, act/version checks, bot scheduling.
 - UI: Playwright e2e for a full round with 1 human + 3 bots; screenshots at 390×844 and 360×780.

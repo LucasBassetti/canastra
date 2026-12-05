@@ -167,3 +167,75 @@ describe("choosing a side", () => {
     expect(room.seats.map((s) => s.kind)).toEqual(["human", "bot", "bot", "human"]);
   });
 });
+
+describe("live drafts", () => {
+  async function humanToPlay() {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const { setupGame } = await import("../engine/testing");
+    const state = setupGame({
+      hands: { 0: "H3 H4 H5 C9 D2" },
+      turnSeat: 0,
+      phase: "play",
+      opened: { A: true },
+    });
+    const game = (await t.run((ctx) => ctx.db.get(gameId)))!;
+    state.version = game.version;
+    await t.run((ctx) => ctx.db.patch(gameId, { state }));
+    return { t, gameId, version: game.version };
+  }
+
+  it("shows the melds being laid down to the table", async () => {
+    const { t, gameId, version } = await humanToPlay();
+    await t.mutation(api.games.setDraft, {
+      token: TOKEN,
+      gameId,
+      version,
+      plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
+    });
+    const { draft } = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(draft?.seat).toBe(0);
+    expect(draft?.newMeldIds).toHaveLength(1);
+    expect(draft?.melds.at(-1)?.slots.map((s) => s.card.id)).toEqual(["H3a", "H4a", "H5a"]);
+  });
+
+  it("ignores an invalid layout and clears when emptied", async () => {
+    const { t, gameId, version } = await humanToPlay();
+    await t.mutation(api.games.setDraft, {
+      token: TOKEN,
+      gameId,
+      version,
+      plays: [{ type: "newMeld", cardIds: ["H3a", "C9a", "D2a"] }],
+    });
+    expect((await t.query(api.games.view, { token: TOKEN, gameId })).draft).toBeNull();
+    await t.mutation(api.games.setDraft, {
+      token: TOKEN,
+      gameId,
+      version,
+      plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
+    });
+    await t.mutation(api.games.setDraft, { token: TOKEN, gameId, version, plays: [] });
+    expect((await t.query(api.games.view, { token: TOKEN, gameId })).draft).toBeNull();
+  });
+
+  it("disappears once the turn is sent", async () => {
+    const { t, gameId, version } = await humanToPlay();
+    await t.mutation(api.games.setDraft, {
+      token: TOKEN,
+      gameId,
+      version,
+      plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
+    });
+    await t.mutation(api.games.act, {
+      token: TOKEN,
+      gameId,
+      expectedVersion: version,
+      action: {
+        type: "commitTurn",
+        plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
+        discard: "C9a",
+      },
+    });
+    expect((await t.query(api.games.view, { token: TOKEN, gameId })).draft).toBeNull();
+  });
+});

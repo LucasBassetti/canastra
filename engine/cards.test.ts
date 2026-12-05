@@ -10,14 +10,14 @@ const card = (rank: Card["rank"], suit: Card["suit"] = "S"): Card => ({
 describe("createDeck", () => {
   const deck = createDeck();
 
-  it("has 108 cards with unique ids", () => {
-    expect(deck).toHaveLength(108);
-    expect(new Set(deck.map((c) => c.id)).size).toBe(108);
+  it("has 106 cards with unique ids", () => {
+    expect(deck).toHaveLength(106);
+    expect(new Set(deck.map((c) => c.id)).size).toBe(106);
   });
 
-  it("has 4 jokers without suit and 8 twos", () => {
+  it("has 2 jokers without suit and 8 twos", () => {
     const jokers = deck.filter((c) => c.rank === "JOKER");
-    expect(jokers).toHaveLength(4);
+    expect(jokers).toHaveLength(2);
     expect(jokers.every((c) => c.suit === null)).toBe(true);
     expect(deck.filter((c) => c.rank === "2")).toHaveLength(8);
   });
