@@ -1,0 +1,7 @@
+.env*
+.context
+.convex
+node_modules
+dist
+test-results
+playwright-report

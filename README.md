@@ -2,6 +2,8 @@
 
 Online Canastra (Brazilian rules) for 4 players in 2 teams, mobile-first PWA. Empty seats can be filled with bots.
 
+Live: https://canastra-iota.vercel.app
+
 - Rules (Portuguese, authoritative): [`REGRAS.md`](REGRAS.md)
 - Design: [`docs/superpowers/specs/2026-12-05-canastra-design.md`](docs/superpowers/specs/2026-12-05-canastra-design.md)
 
@@ -33,7 +35,7 @@ pnpm dev           # Vite on http://localhost:5173 (add --host to open it on a p
 | Script | What it does |
 |---|---|
 | `pnpm test` | Engine, bot, UI helpers and backend tests |
-| `pnpm e2e` | Creates a table with bots and plays a turn at 390px and 360px (uses the dev deployment) |
+| `pnpm e2e` | Creates a table with bots and plays a turn at 390px and 360px (uses the dev deployment; `BASE_URL=https://… pnpm e2e` targets a deployed site) |
 | `pnpm sim [games]` | Bot tournaments: bot vs baseline and bot vs bot |
 | `pnpm lint` / `pnpm format` | Biome |
 | `pnpm typecheck` | TypeScript |

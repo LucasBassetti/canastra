@@ -7,3 +7,5 @@ dist
 .context
 test-results/
 playwright-report/
+.vercel
+.env*
