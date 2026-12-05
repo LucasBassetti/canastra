@@ -3,7 +3,8 @@ import { arrangeMeld, isDirty } from "../engine/melds";
 import { resolveTakeDiscardPile } from "../engine/plays";
 import type { Play } from "../engine/types";
 import type { PlayerView } from "../engine/view";
-import { planNewMelds, planTake } from "./index";
+import { keepAfterTake, planTake } from "./index";
+import { bestOpeningMelds } from "./opening";
 import { findCleanRuns } from "./runs";
 
 /**
@@ -76,10 +77,9 @@ export function analyzeTake(view: PlayerView): TakeAnalysis {
   if (plays) return { kind: "fits", plays: trimToOpening(view, plays, top) };
   if (opened) return { kind: "blocked" };
 
-  // Best opening we could reach: the run with the top card plus every other meld in hand.
+  // Best opening we could reach: the run with the top card plus the best melds left in hand.
   const rest = view.hand.filter((c) => !withTop.includes(c));
-  const extra = planNewMelds(rest, true).plays.flatMap((p) => p.cardIds);
-  const have = points(withTop) + points(rest.filter((c) => extra.includes(c.id)));
+  const have = points(withTop) + bestOpeningMelds(rest, keepAfterTake(view), withTop.length >= 7).points;
   const need = view.openingMinimum[view.team];
   return have < need ? { kind: "needsPoints", have, need } : { kind: "blocked" };
 }

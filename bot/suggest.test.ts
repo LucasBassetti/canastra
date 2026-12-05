@@ -37,6 +37,23 @@ describe("analyzeTake", () => {
     expect(r.kind).toBe("fits");
   });
 
+  it("doesn't count a canasta bonus toward the pile opening", () => {
+    // The pile's 9♥ completes 3♥–9♥ (45 card points); the +500 bonus doesn't help reach 80.
+    const r = analyze({ hands: { 1: "H3 H4 H5 H6 H7 H8 C9 D4" }, pile: "H9" });
+    expect(r).toEqual({ kind: "needsPoints", have: 45, need: 80 });
+  });
+
+  it("finds a 120 opening that needs a wild on a hand run and keeps two cards", () => {
+    // 5♠6♠7♠+8♠ (25) · 10♥J♥Q♥ (30) · 3♦4♦5♦+2♥ (25) · J♦ JK K♦ (40) = 120; K♣ and 2♠ stay in hand.
+    const state = setupGame({
+      hands: { 1: "S5 S6 S7 H10 HJ S2 HQ CK H2 D3 D4 D5 DJ JK DK" },
+      pile: "S8",
+    });
+    state.round.openingMinimum.B = 120;
+    const r = analyzeTake(projectView(state, 1));
+    expect(r.kind).toBe("fits");
+  });
+
   it("suggests an opening when the hand reaches the minimum", () => {
     const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D9 D10 DJ C3 C8" }, pile: "H6" });
     expect(r.kind).toBe("fits");
