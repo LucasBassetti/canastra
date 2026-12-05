@@ -221,6 +221,69 @@ describe("taking the discard pile (REGRAS §6.2)", () => {
   });
 });
 
+describe("the meld that took the pile stays clean this turn (REGRAS §6.2)", () => {
+  // Team B already has a clean meld (m100) so a dirty one elsewhere is allowed.
+  const taken = () => {
+    const s = setupGame({
+      hands: { 1: "H5 H6 JK C9 D4 D5 H8" },
+      pile: "S10 H7",
+      melds: { B: ["C3 C4 C5"] },
+    });
+    return okState(
+      act(s, 1, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["H5a", "H6a", "H7a"] }] }),
+    );
+  };
+
+  it("rejects a wild in that meld in the same turn", () => {
+    const s = taken();
+    const pileMeld = s.round.pileMeldId as string;
+    expect(pileMeld).toBeTruthy();
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "commitTurn",
+          plays: [{ type: "extendMeld", meldId: pileMeld, cardIds: ["JK1"] }],
+          discard: "C9a",
+        }),
+      ),
+    ).toBe("PILE_MELD_STAYS_CLEAN");
+  });
+
+  it("still allows natural cards in that meld and wilds in other melds", () => {
+    const s = taken();
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "commitTurn",
+          plays: [
+            { type: "extendMeld", meldId: s.round.pileMeldId as string, cardIds: ["H8a"] },
+            { type: "newMeld", cardIds: ["D4a", "D5a", "JK1"] },
+          ],
+          discard: "C9a",
+        }),
+      ),
+    ).toBe("ok");
+  });
+
+  it("allows the wild on the next turn", () => {
+    let s = taken();
+    s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+    expect(s.round.pileMeldId).toBeNull();
+    const meldId = s.round.melds.B.find((m) => m.slots.some((x) => x.card.id === "H7a"))?.id as string;
+    s.round.turnSeat = 1;
+    s.round.phase = "play";
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "commitTurn",
+          plays: [{ type: "extendMeld", meldId, cardIds: ["JK1"] }],
+          discard: "D4a",
+        }),
+      ),
+    ).toBe("ok");
+  });
+});
+
 describe("taking the pile never strands an empty hand", () => {
   it("rejects a take that leaves a single card without a clean canasta", () => {
     const s = setupGame({ hands: { 1: "H4 H5 C9" }, pile: "H6", melds: { B: ["C3 C4 C5"] } });

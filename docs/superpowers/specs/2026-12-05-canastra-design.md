@@ -127,6 +127,7 @@ type Action =
   | { type: "redrawFirstCard" } // first turn only: discard drawn card, draw again
   | { type: "takeDiscardPile"; plays: Play[] } // plays must use the top card in a clean meld;
   // if team not opened, plays must reach the minimum
+  // that meld (round.pileMeldId) can't take a wild until the turn ends
   | { type: "commitTurn"; plays: Play[]; discard: CardId | null }; // null only when going out
 
 type Play =

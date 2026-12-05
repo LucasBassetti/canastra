@@ -12,7 +12,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import type { CardId } from "../../../engine/cards";
 
 const DROP_PREFIX = "drop:";
@@ -20,6 +20,8 @@ const MELD_PREFIX = "drop:meld:";
 export const DROP_PILE = "drop:pile";
 export const DROP_NEW_MELD = "drop:new";
 export const dropIdForMeld = (meldId: string) => `${MELD_PREFIX}${meldId}`;
+export const meldIdFromDropId = (id: string) =>
+  id.startsWith(MELD_PREFIX) ? id.slice(MELD_PREFIX.length) : null;
 
 /**
  * Table drop targets (melds, pile, new-meld slot) win when the finger is over them;
@@ -43,11 +45,16 @@ type TableDndProps = {
   /** Cards that move together when `cardId` is dragged (the selection, if it's part of it). */
   dragGroup: (cardId: CardId) => CardId[];
   renderOverlay: (cardIds: CardId[]) => ReactNode;
+  /** Whether a drop target takes these cards; only those light up while dragging. */
+  accepts: (targetId: string, cardIds: CardId[]) => boolean;
   onReorder: (activeId: CardId, overId: CardId) => void;
   onDropOnMeld: (meldId: string, cardIds: CardId[]) => void;
   onDropOnPile: (cardId: CardId) => void;
   onDropOnNewMeld: (cardIds: CardId[]) => void;
 };
+
+type DragState = { dragged: CardId[] | null; accepts: TableDndProps["accepts"] };
+const DragStateContext = createContext<DragState>({ dragged: null, accepts: () => false });
 
 /** Drag and drop for the whole table: reorder the hand, or drop cards on a meld, the pile or a new meld. */
 export function TableDnd(props: TableDndProps) {
@@ -77,15 +84,21 @@ export function TableDnd(props: TableDndProps) {
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragged(null)}
     >
-      {props.children}
+      <DragStateContext value={{ dragged, accepts: props.accepts }}>{props.children}</DragStateContext>
       <DragOverlay dropAnimation={null}>{dragged ? props.renderOverlay(dragged) : null}</DragOverlay>
     </DndContext>
   );
 }
 
-/** A table spot that accepts dropped cards. `dragging` is true while any card is in the air. */
+/**
+ * A table spot that accepts dropped cards. `dragging`: cards are in the air; `fits`: this spot
+ * takes them; `isOver`: the finger is over it and it takes them.
+ */
 export function useDropTarget(id: string, enabled: boolean) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !enabled });
   const { active } = useDndContext();
-  return { setNodeRef, isOver: enabled && isOver, dragging: enabled && active !== null };
+  const { dragged, accepts } = useContext(DragStateContext);
+  const dragging = enabled && active !== null;
+  const fits = dragging && dragged !== null && accepts(id, dragged);
+  return { setNodeRef, isOver: fits && isOver, dragging, fits };
 }

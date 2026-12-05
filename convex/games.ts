@@ -113,6 +113,7 @@ function draftPreview(game: Doc<"games">) {
       melds: round.melds[team],
       opened: true,
       openingMinimum: 0,
+      pileMeldId: round.pileMeldId ?? null,
       newMeldId: () => `draft-${++n}`,
     },
     draft.plays,

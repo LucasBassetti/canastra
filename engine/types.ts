@@ -47,6 +47,7 @@ export type RuleError =
   | { code: "MUST_DISCARD" }
   | { code: "MUST_KEEP_A_CARD" }
   | { code: "NEEDS_CLEAN_MELD" }
+  | { code: "PILE_MELD_STAYS_CLEAN" }
   | { code: "REDRAW_NOT_ALLOWED" };
 
 export type RoundEndReason = "wentOut" | "stockExhausted";
@@ -92,6 +93,8 @@ export type RoundState = {
   isFirstTurn: boolean;
   /** Card drawn from the stock this turn (needed for the first-turn redraw). */
   drawnCardId: CardId | null;
+  /** Meld that took the discard pile's top card this turn: it can't get a wild until the next turn. */
+  pileMeldId?: string | null;
   /** Set when the last stock card is drawn; the round ends after that turn. */
   stockExhausted: boolean;
   stock: Card[];

@@ -54,6 +54,12 @@ export type TurnController = {
   discardSelected: () => void;
   layDownSelected: () => void;
   pressMeld: (meldId: string) => void;
+  /** Our melds (including ones staged this turn) that take every selected card. */
+  fittingMeldIds: ReadonlySet<string>;
+  /** Whether these cards can go into this meld right now. */
+  fitsMeld: (meldId: string, cardIds: CardId[]) => boolean;
+  /** Whether these cards form a new meld on their own. */
+  formsMeld: (cardIds: CardId[]) => boolean;
   /** Drag and drop: the same moves with explicit cards instead of the selection. */
   addCardsToMeld: (meldId: string, cardIds: CardId[]) => void;
   layDownCards: (cardIds: CardId[]) => void;
@@ -109,6 +115,7 @@ export function useTurnController(
       melds: view.melds[team],
       opened: skipMinimum || opened,
       openingMinimum: minimum,
+      pileMeldId: view.turn.pileMeldId,
       newMeldId: () => `${STAGED_PREFIX}${++n}`,
     };
   };
@@ -149,28 +156,41 @@ export function useTurnController(
     });
   };
 
+  const formsMeld = (cardIds: CardId[]) => {
+    const cards = preview.hand.filter((c) => cardIds.includes(c.id));
+    return cards.length >= 3 && arrangeMeld(cards) !== null;
+  };
+
   const layDownCards = (cardIds: CardId[]) => {
     if (!(playPhase || taking)) return;
-    const cards = preview.hand.filter((c) => cardIds.includes(c.id));
-    if (cards.length < 3 || !arrangeMeld(cards)) return fail({ code: "INVALID_MELD", cardIds: [] });
-    stage([...staged, { type: "newMeld", cardIds: cards.map((c) => c.id) }]);
+    if (!formsMeld(cardIds)) return fail({ code: "INVALID_MELD", cardIds: [] });
+    stage([
+      ...staged,
+      { type: "newMeld", cardIds: preview.hand.filter((c) => cardIds.includes(c.id)).map((c) => c.id) },
+    ]);
   };
   const layDownSelected = () => layDownCards(selectedCards.map((c) => c.id));
 
+  /** The staged plays with these cards added to a meld (merged into it if it was staged this turn). */
+  const withCardsIn = (meldId: string, ids: CardId[]): Play[] => {
+    if (!meldId.startsWith(STAGED_PREFIX)) return [...staged, { type: "extendMeld", meldId, cardIds: ids }];
+    const index = Number(meldId.slice(STAGED_PREFIX.length)) - 1;
+    let seen = -1;
+    return staged.map((p) => {
+      if (p.type !== "newMeld") return p;
+      seen++;
+      return seen === index ? { ...p, cardIds: [...p.cardIds, ...ids] } : p;
+    });
+  };
+
+  const fitsMeld = (meldId: string, ids: CardId[]) =>
+    (playPhase || taking) &&
+    ids.length > 0 &&
+    resolvePlays(context(baseHand, true), withCardsIn(meldId, ids)).ok;
+
   const addCardsToMeld = (meldId: string, ids: CardId[]) => {
     if (!(playPhase || taking) || ids.length === 0) return;
-    if (meldId.startsWith(STAGED_PREFIX)) {
-      // Adding to a meld staged this turn: merge into that newMeld play.
-      const index = Number(meldId.slice(STAGED_PREFIX.length)) - 1;
-      let seen = -1;
-      const next = staged.map((p) => {
-        if (p.type !== "newMeld") return p;
-        seen++;
-        return seen === index ? { ...p, cardIds: [...p.cardIds, ...ids] } : p;
-      });
-      return stage(next);
-    }
-    stage([...staged, { type: "extendMeld", meldId, cardIds: ids }]);
+    stage(withCardsIn(meldId, ids));
   };
 
   const pressMeld = (meldId: string) => {
@@ -236,13 +256,21 @@ export function useTurnController(
     void run({ type: "takeDiscardPile", plays: staged });
   };
 
+  const selectedIdList = selectedCards.map((c) => c.id);
+  const fittingMeldIds = new Set(
+    selectedIdList.length > 0 && !busy
+      ? preview.melds.filter((m) => fitsMeld(m.id, selectedIdList)).map((m) => m.id)
+      : [],
+  );
+  const selectionFormsMeld = formsMeld(selectedIdList);
+
   const emptyHand = preview.hand.length === 0;
   const can = {
     draw: drawPhase && !taking && !busy,
     // Only when the top card actually fits: otherwise the pile can't be taken anyway.
     takePile: drawPhase && !taking && !busy && takeAnalysis.kind === "fits",
     discard: playPhase && !busy && selected.size === 1,
-    layDown: (playPhase || taking) && !busy && selected.size >= 3,
+    layDown: (playPhase || taking) && !busy && selectionFormsMeld,
     extend: (playPhase || taking) && !busy && selected.size >= 1,
     undo: (playPhase || taking) && !busy && staged.length > 0,
     goOut: playPhase && !busy && emptyHand && hasCleanCanasta(preview.melds),
@@ -270,9 +298,12 @@ export function useTurnController(
   } else if (playPhase) {
     if (can.goOut) hint = t.hints.canGoOut;
     else if (selected.size === 0) hint = `${openingNote}${t.hints.selectCards}`;
-    else if (selected.size === 1) hint = t.hints.oneSelected;
-    else if (selected.size === 2) hint = t.hints.twoSelected;
-    else hint = `${openingNote}${t.hints.manySelected}`;
+    else {
+      const fits = fittingMeldIds.size > 0;
+      if (selected.size === 1) hint = fits ? t.hints.oneSelectedFits : t.hints.oneSelected;
+      else if (selectionFormsMeld) hint = `${openingNote}${fits ? t.hints.newMeldOrFits : t.hints.newMeld}`;
+      else hint = fits ? t.hints.tapMarkedMeld : t.hints.noFit;
+    }
   }
 
   return {
@@ -286,6 +317,9 @@ export function useTurnController(
     drawnCardId: playPhase ? view.turn.drawnCardId : null,
     takeAnalysis,
     stagedPlays: staged,
+    fittingMeldIds,
+    fitsMeld,
+    formsMeld,
     hint,
     error,
     busy,

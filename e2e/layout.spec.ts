@@ -195,3 +195,40 @@ test("the stock calls for attention when it's time to draw", async ({ browser })
   await page.goto("/dev/mesa"); // play phase: no cue
   await expect(page.locator(".draw-cue")).toHaveCount(0);
 });
+
+test("selecting a card marks only the melds it fits", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const ours = page.locator("section[aria-labelledby='team-us']");
+  const clubs = ours.getByRole("button", { name: /jogo limpo de paus, 4 cartas/ });
+  const hearts = ours.getByRole("button", { name: /canastra limpa de copas/ });
+  const opacity = (l: typeof clubs) => l.evaluate((el) => getComputedStyle(el).opacity);
+
+  await page.getByRole("button", { name: /^8 de paus/ }).click();
+  await expect.poll(() => opacity(hearts)).toBe("0.45");
+  expect(await opacity(clubs)).toBe("1");
+  await expect(page.getByText("Toque num jogo marcado ou no lixo")).toBeVisible();
+  await page.screenshot({ path: ".context/screenshots/fit-highlight-390.png" });
+
+  // A wild fits both melds.
+  await page.getByRole("button", { name: /^8 de paus/ }).click();
+  await page.getByRole("button", { name: /^2 de ouros/ }).click();
+  await expect.poll(() => opacity(hearts)).toBe("1");
+});
+
+test("while dragging, only the melds the card fits light up", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const ours = page.locator("section[aria-labelledby='team-us']");
+  const clubs = ours.locator("[aria-label*='jogo limpo de paus, 4 cartas']");
+  const hearts = ours.locator("[aria-label*='canastra limpa de copas']");
+  const card = page.getByRole("button", { name: /^8 de paus/ });
+  const a = (await card.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2, a.y - 60, { steps: 8 });
+  await expect.poll(() => hearts.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.45");
+  await expect(clubs).toHaveCSS("outline-style", "dashed");
+  await page.screenshot({ path: ".context/screenshots/fit-drag-390.png" });
+  await page.mouse.up();
+});
