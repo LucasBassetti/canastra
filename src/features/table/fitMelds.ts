@@ -1,0 +1,38 @@
+export const MELD_CARD_MAX = 46;
+export const MELD_CARD_MIN = 22;
+/** Share of a meld card left visible under the next one (corner index strip). */
+export const MELD_VISIBLE = 0.47;
+const CARD_RATIO = 1.4;
+const ROW_GAP = 8;
+const COL_GAP = 6;
+
+export const meldWidth = (cards: number, cardWidth: number) =>
+  cardWidth + (cards - 1) * cardWidth * MELD_VISIBLE;
+
+/** Rows needed to lay out melds (in order, wrapping) at a given card width. */
+export function rowsNeeded(meldLengths: readonly number[], cardWidth: number, width: number): number {
+  let rows = meldLengths.length > 0 ? 1 : 0;
+  let used = 0;
+  for (const len of meldLengths) {
+    const w = meldWidth(len, cardWidth);
+    if (used > 0 && used + COL_GAP + w > width) {
+      rows++;
+      used = w;
+    } else {
+      used += (used > 0 ? COL_GAP : 0) + w;
+    }
+  }
+  return rows;
+}
+
+/**
+ * Largest card width (whole pixels) at which every meld fits in the box without scrolling.
+ * Falls back to the minimum when even that doesn't fit (the box then scrolls).
+ */
+export function fitMeldCardWidth(meldLengths: readonly number[], width: number, height: number): number {
+  for (let w = MELD_CARD_MAX; w > MELD_CARD_MIN; w--) {
+    const rows = rowsNeeded(meldLengths, w, width);
+    if (rows * (w * CARD_RATIO) + Math.max(0, rows - 1) * ROW_GAP <= height) return w;
+  }
+  return MELD_CARD_MIN;
+}

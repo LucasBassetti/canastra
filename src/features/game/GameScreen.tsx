@@ -36,7 +36,13 @@ export function GameScreen() {
       </Screen>
     );
   }
-  return <GameTable gameId={id} view={data.view as PlayerView} seats={data.seats} />;
+  return <GameTable gameId={id} view={data.view as PlayerView} seats={withBotNames(data.seats)} />;
+}
+
+/** Bots get numbered names ("Robô 1", "Robô 2") so "Vez de Robô 2" says which one is playing. */
+function withBotNames(seats: SeatMeta[]): SeatMeta[] {
+  let n = 0;
+  return seats.map((s) => (s.isBot ? { ...s, name: `${t.table.bot} ${++n}` } : s));
 }
 
 function GameTable({ gameId, view, seats }: { gameId: Id<"games">; view: PlayerView; seats: SeatMeta[] }) {

@@ -37,7 +37,7 @@ describe("rooms", () => {
     const code = await t.mutation(api.rooms.create, { token: TOKEN });
     await t.mutation(api.rooms.join, { token: TOKEN_2, code });
     await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
-    const room = await t.query(api.rooms.get, { token: TOKEN_2, code });
+    const room = (await t.query(api.rooms.get, { token: TOKEN_2, code }))!;
     expect(room.mySeat).toBe(2);
     expect(room.seats.map((s) => s.kind)).toEqual(["human", "bot", "human", "bot"]);
     expect(room.isHost).toBe(false);
@@ -125,5 +125,45 @@ describe("games", () => {
     await t.mutation(api.games.heartbeat, { token: TOKEN, gameId });
     const back = await t.query(api.games.view, { token: TOKEN, gameId });
     expect(back.seats[0]?.takenOver).toBe(false);
+  });
+});
+
+describe("choosing a side", () => {
+  async function hostWithBots() {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Ana" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+    return { t, code };
+  }
+
+  it("lets a newcomer sit as the host's rival, replacing a bot", async () => {
+    const { t, code } = await hostWithBots();
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 1 });
+    const room = (await t.query(api.rooms.get, { token: TOKEN_2, code }))!;
+    expect(room.mySeat).toBe(1);
+    expect(room.hostName).toBe("Ana");
+    expect(room.seats.map((s) => s.kind)).toEqual(["human", "human", "bot", "bot"]);
+  });
+
+  it("lets a newcomer be the host's partner", async () => {
+    const { t, code } = await hostWithBots();
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 2 });
+    expect((await t.query(api.rooms.get, { token: TOKEN_2, code }))?.mySeat).toBe(2);
+  });
+
+  it("refuses a seat taken by another person", async () => {
+    const { t, code } = await hostWithBots();
+    await expect(t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 0 })).rejects.toThrow(/SEAT_TAKEN/);
+  });
+
+  it("switching into a bot's seat swaps the bot into the old one", async () => {
+    const { t, code } = await hostWithBots();
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 2 });
+    await t.mutation(api.rooms.takeSeat, { token: TOKEN_2, code, seat: 3 });
+    const room = (await t.query(api.rooms.get, { token: TOKEN_2, code }))!;
+    expect(room.mySeat).toBe(3);
+    expect(room.seats.map((s) => s.kind)).toEqual(["human", "bot", "bot", "human"]);
   });
 });

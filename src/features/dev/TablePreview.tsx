@@ -1,0 +1,82 @@
+import { createDeck } from "../../../engine/cards";
+import { CROWDED_TABLE } from "../../../engine/fixtures";
+import { setupGame } from "../../../engine/testing";
+import { projectView } from "../../../engine/view";
+import { TableScreen } from "../table/TableScreen";
+import { useTurnController } from "../table/useTurnController";
+
+// Dev-only fixtures for layout checks. /dev/mesa: melds on both sides.
+// /dev/mesa?abrir: our team hasn't opened and the hand holds many melds (long summary bar).
+const params = new URLSearchParams(window.location.search);
+const notOpened = params.has("abrir");
+// /dev/mesa?cheia: six melds per side and a 22-card hand.
+const crowded = params.has("cheia");
+
+const openedTable = setupGame({
+  hands: {
+    0: "S3 S4 S7 H7 H8 HJ HK CA C7 C9 CJ D8 D10 D2 JK",
+    1: "C2 C3 C4 C5 C6",
+    2: "S5 S6 S7 S8 S9 S10 SJ SQ SK",
+    3: "D3 D4 D5 D6 D7 D9 DJ DQ DK S2",
+  },
+  stock: "C8 C10 CQ CK H9 HA H4 D5",
+  pile: "D9 C3",
+  melds: {
+    A: ["H2 H3 H4 H5 H6 H7 H8", "C4 C5 C6 C7"],
+    B: ["JK S8 S9 S10 SJ SQ SK SA", "DJ S2 DK DA", "H2 H3 JK H5 H6", "H10 HJ HQ"],
+  },
+  turnSeat: 0,
+  phase: "play",
+  scores: { A: 515, B: 635 },
+});
+const notOpenedTable = setupGame({
+  hands: {
+    0: "S3 S4 S5 H7 H8 H9 C10 CJ CQ D4 D5 D6 S9 S10 SJ",
+    1: "C2 C3 C4 C5 C6",
+    2: "D9 D10 DJ DQ",
+    3: "H2 H3 H4 H5",
+  },
+  stock: "C8 CK H10 HQ HA",
+  pile: "D2 C7",
+  melds: { B: ["JK S8 S9 S10 SJ SQ SK SA"] },
+  turnSeat: 0,
+  phase: "play",
+  scores: { A: 0, B: 250 },
+});
+function buildCrowdedTable() {
+  const state = setupGame({
+    hands: { 0: CROWDED_TABLE.myHand },
+    stock: "",
+    melds: { A: CROWDED_TABLE.ourMelds, B: CROWDED_TABLE.theirMelds },
+    turnSeat: 0,
+    phase: "draw",
+    scores: { A: 4100, B: 2635 },
+  });
+  // Deal everything left (never a third copy) to the pile, the other seats and the stock.
+  const round = state.round;
+  const placed = new Set(
+    [...round.hands[0], ...round.melds.A, ...round.melds.B].flatMap((x) =>
+      "slots" in x ? x.slots.map((slot) => slot.card.id) : [x.id],
+    ),
+  );
+  const rest = createDeck().filter((c) => !placed.has(c.id));
+  round.discardPile = rest.splice(0, 2);
+  round.hands[1] = rest.splice(0, 3);
+  round.hands[2] = rest.splice(0, 4);
+  round.hands[3] = rest.splice(0, 5);
+  round.stock = rest;
+  return state;
+}
+const state = crowded ? buildCrowdedTable() : notOpened ? notOpenedTable : openedTable;
+const view = projectView(state, 0);
+const seats = [
+  { name: "Você", isBot: false, takenOver: false },
+  { name: "Robô 1", isBot: true, takenOver: false },
+  { name: "Maria", isBot: false, takenOver: false },
+  { name: "José", isBot: false, takenOver: false },
+];
+
+export default function TablePreview() {
+  const controller = useTurnController(view, async () => null);
+  return <TableScreen view={view} seats={seats} controller={controller} lastEvent={null} onMenu={() => {}} />;
+}

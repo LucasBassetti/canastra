@@ -54,15 +54,30 @@ export const create = mutation({
   },
 });
 
+/** A lobby seat a newcomer can take: empty, or held by a bot (people replace bots). */
+const isOpenSeat = (slot: Doc<"rooms">["seats"][number] | undefined) =>
+  slot !== undefined && slot.kind !== "human";
+
+/**
+ * Sits the player at the table. `seat` picks a side (partner or rival of the host);
+ * without it, the first open seat is used, partner seat first.
+ */
 export const join = mutation({
-  args: { token: v.string(), code: v.string() },
-  handler: async (ctx, { token, code }) => {
+  args: { token: v.string(), code: v.string(), seat: v.optional(v.number()) },
+  handler: async (ctx, { token, code, seat: wanted }) => {
     const player = await requirePlayer(ctx, token);
     const room = await roomByCode(ctx, code);
     if (seatOfPlayer(room, player._id) !== -1) return room.code;
     requireLobby(room);
-    const seat = JOIN_ORDER.find((s) => room.seats[s]?.kind === "empty");
-    if (seat === undefined) throw new ConvexError({ code: "ROOM_FULL" });
+    const seat =
+      wanted !== undefined
+        ? isOpenSeat(room.seats[wanted])
+          ? wanted
+          : undefined
+        : (JOIN_ORDER.find((s) => room.seats[s]?.kind === "empty") ??
+          JOIN_ORDER.find((s) => isOpenSeat(room.seats[s])));
+    if (seat === undefined)
+      throw new ConvexError({ code: wanted !== undefined ? "SEAT_TAKEN" : "ROOM_FULL" });
     const seats = [...room.seats];
     seats[seat] = { kind: "human", playerId: player._id };
     await ctx.db.patch(room._id, { seats });
@@ -78,10 +93,12 @@ export const takeSeat = mutation({
     requireLobby(room);
     const current = seatOfPlayer(room, player._id);
     if (current === -1) throw new ConvexError({ code: "NOT_SEATED" });
-    if (room.seats[seat]?.kind !== "empty") throw new ConvexError({ code: "SEAT_TAKEN" });
+    if (!isOpenSeat(room.seats[seat])) throw new ConvexError({ code: "SEAT_TAKEN" });
     const seats = [...room.seats];
+    const displaced = seats[seat] as Doc<"rooms">["seats"][number];
     seats[seat] = seats[current] as Doc<"rooms">["seats"][number];
-    seats[current] = { kind: "empty" };
+    // A bot in the chosen seat swaps into the one left behind, so the table stays full.
+    seats[current] = displaced.kind === "bot" ? displaced : { kind: "empty" };
     await ctx.db.patch(room._id, { seats });
   },
 });
@@ -159,19 +176,31 @@ export const start = mutation({
   },
 });
 
+/** Lobby view of a room, or null when the code doesn't match any room. */
 export const get = query({
   args: { token: v.string(), code: v.string() },
   handler: async (ctx, { token, code }) => {
     const player = await requirePlayer(ctx, token);
-    const room = await roomByCode(ctx, code);
+    const room = await ctx.db
+      .query("rooms")
+      .withIndex("by_code", (q) => q.eq("code", code.toUpperCase()))
+      .unique();
+    if (!room) return null;
     const seats = await Promise.all(
       room.seats.map(async (slot) => {
-        if (slot.kind !== "human") return { kind: slot.kind, name: null, isMe: false };
+        if (slot.kind !== "human") return { kind: slot.kind, name: null, isMe: false, isHost: false };
         const p = await ctx.db.get(slot.playerId);
-        return { kind: slot.kind, name: p?.name ?? "?", isMe: slot.playerId === player._id };
+        return {
+          kind: slot.kind,
+          name: p?.name ?? "?",
+          isMe: slot.playerId === player._id,
+          isHost: slot.playerId === room.hostPlayerId,
+        };
       }),
     );
+    const host = await ctx.db.get(room.hostPlayerId);
     return {
+      hostName: host?.name ?? "?",
       code: room.code,
       status: room.status,
       gameId: room.gameId ?? null,

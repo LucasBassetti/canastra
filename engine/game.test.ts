@@ -250,6 +250,47 @@ describe("taking the pile never strands an empty hand", () => {
   });
 });
 
+describe("a team always keeps a clean meld on the table (REGRAS §4.1)", () => {
+  it("rejects laying down only dirty melds", () => {
+    const s = setupGame({ hands: { 1: "H3 JK H5 C9 D4" }, phase: "play", opened: { B: true } });
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "commitTurn",
+          plays: [{ type: "newMeld", cardIds: ["H3a", "JK1", "H5a"] }],
+          discard: "C9a",
+        }),
+      ),
+    ).toBe("NEEDS_CLEAN_MELD");
+  });
+
+  it("accepts a dirty meld when a clean one is laid with it or already on the table", () => {
+    const s = setupGame({ hands: { 1: "H3 JK H5 C9 C10 CJ D4 S8" }, phase: "play", opened: { B: true } });
+    const r = act(s, 1, {
+      type: "commitTurn",
+      plays: [
+        { type: "newMeld", cardIds: ["H3a", "JK1", "H5a"] },
+        { type: "newMeld", cardIds: ["C9a", "C10a", "CJa"] },
+      ],
+      discard: "D4a",
+    });
+    expect(errorCode(r)).toBe("ok");
+  });
+
+  it("rejects dirtying the team's only clean meld", () => {
+    const s = setupGame({ hands: { 1: "JK C9 D4" }, phase: "play", melds: { B: ["H3 H4 H5"] } });
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "commitTurn",
+          plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["JK1"] }],
+          discard: "C9a",
+        }),
+      ),
+    ).toBe("NEEDS_CLEAN_MELD");
+  });
+});
+
 describe("going out (REGRAS §7)", () => {
   it("needs a clean canasta to empty the hand", () => {
     const s = setupGame({ hands: { 1: "C9" }, phase: "play", melds: { B: ["H3 H4 H5"] } });

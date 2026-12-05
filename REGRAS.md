@@ -66,6 +66,7 @@ O valor é o mesmo pra cartas na mesa (soma) e na mão (desconta).
 | **Canastra suja**  | 7+ cartas, com 1 coringa                       | **+250** |
 
 - O bônus soma com o valor das cartas do jogo. Ex.: canastra limpa de 7 cartas que somam 60 vale 560.
+- A dupla **sempre precisa ter pelo menos um jogo limpo** na mesa. Não dá pra baixar só jogos sujos, nem sujar o único jogo limpo da dupla.
 - É permitido colocar um coringa num jogo limpo. Ele vira sujo (e uma canastra limpa vira suja). O app avisa antes de confirmar.
 
 ### 4.2 Mover o coringa

@@ -72,6 +72,10 @@ export function resolvePlays(ctx: PlayContext, plays: readonly Play[]): Outcome<
   return ok({ hand, melds, laidPoints, resolved });
 }
 
+/** A team with melds on the table must always keep at least one clean one (REGRAS §4.1). */
+export const keepsACleanMeld = (melds: readonly Meld[]): boolean =>
+  melds.length === 0 || melds.some((m) => !isDirty(m));
+
 export type TurnEnd = PlaysOutcome & { discard: Card | null; wentOut: boolean };
 
 /** Plays plus the end-of-turn rules: discard, going out, never an empty hand without a clean canasta. */
@@ -83,6 +87,7 @@ export function resolveTurnEnd(
   const outcome = resolvePlays(ctx, plays);
   if (!outcome.ok) return outcome;
   const { hand, melds } = outcome.value;
+  if (!keepsACleanMeld(melds)) return fail({ code: "NEEDS_CLEAN_MELD" });
   const canGoOut = hasCleanCanasta(melds);
 
   if (discardId === null) {
@@ -125,6 +130,7 @@ export function resolveTakeDiscardPile(
 
   const holder = outcome.value.melds.find((m) => m.slots.some((s) => s.card.id === topCard.id));
   if (!holder || isDirty(holder)) return fail({ code: "TOP_CARD_NOT_CLEAN" });
+  if (!keepsACleanMeld(outcome.value.melds)) return fail({ code: "NEEDS_CLEAN_MELD" });
 
   const hand = [...outcome.value.hand, ...pile.slice(0, -1)];
   if (hand.length < 2 && !hasCleanCanasta(outcome.value.melds)) return fail({ code: "MUST_KEEP_A_CARD" });

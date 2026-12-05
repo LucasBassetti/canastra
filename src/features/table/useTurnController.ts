@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { analyzeTake, type TakeAnalysis } from "../../../bot/suggest";
 import type { Card, CardId } from "../../../engine/cards";
 import { arrangeMeld, type Meld } from "../../../engine/melds";
 import {
@@ -15,27 +16,45 @@ import { messageForCode } from "../../lib/errors";
 
 export const STAGED_PREFIX = "new-";
 
-export type ActionButton = {
-  label: string;
-  onPress: () => void;
-  kind: "primary" | "secondary";
-  disabled?: boolean;
-};
-
 export type TurnController = {
   isMyTurn: boolean;
+  /** Taking the discard pile: the top card sits in the hand until the take is confirmed. */
+  taking: boolean;
   hand: Card[];
   ourMelds: Meld[];
   stagedMeldIds: ReadonlySet<string>;
   selectedIds: ReadonlySet<CardId>;
   pileCardId: CardId | null;
+  /** Card just drawn from the stock this turn. */
+  drawnCardId: CardId | null;
+  /** Whether the top of the discard pile works for us (shown on the pile and in hints). */
+  takeAnalysis: TakeAnalysis;
   hint: string;
   error: string | null;
-  buttons: ActionButton[];
-  extraButton: ActionButton | null;
   busy: boolean;
+  can: {
+    draw: boolean;
+    takePile: boolean;
+    discard: boolean;
+    layDown: boolean;
+    extend: boolean;
+    undo: boolean;
+    goOut: boolean;
+    redraw: boolean;
+    confirmTake: boolean;
+  };
   toggleCard: (id: CardId) => void;
+  selectCards: (ids: CardId[]) => void;
+  draw: () => void;
+  startTakePile: () => void;
+  confirmTake: () => void;
+  cancelTake: () => void;
+  discardSelected: () => void;
+  layDownSelected: () => void;
   pressMeld: (meldId: string) => void;
+  undo: () => void;
+  goOut: () => void;
+  redraw: () => void;
   confirmGoOut: { open: boolean; confirm: () => void; cancel: () => void };
 };
 
@@ -65,6 +84,8 @@ export function useTurnController(
     setGoOutPending(null);
   }, [view.version]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the analysis only changes with the server state
+  const takeAnalysis = useMemo(() => analyzeTake(view), [view.version, view.seat]);
   const team = view.team;
   const isMyTurn = view.status === "playing" && view.turn.seat === view.seat;
   const top = view.discardPile.at(-1) ?? null;
@@ -72,6 +93,8 @@ export function useTurnController(
   const baseHand = taking ? [...view.hand, top] : view.hand;
   const opened = view.opened[team];
   const minimum = view.openingMinimum[team];
+  const drawPhase = isMyTurn && view.turn.phase === "draw";
+  const playPhase = isMyTurn && view.turn.phase === "play";
 
   const context = (hand: readonly Card[], skipMinimum: boolean): PlayContext => {
     let n = 0;
@@ -88,10 +111,10 @@ export function useTurnController(
   const preview = resolvedPreview.ok
     ? resolvedPreview.value
     : { hand: [...baseHand], melds: [...view.melds[team]], laidPoints: 0, resolved: [] };
-
   const stagedMeldIds = new Set(preview.resolved.filter((r) => r.type === "laidDown").map((r) => r.meldId));
+  const selectedCards = preview.hand.filter((c) => selected.has(c.id));
 
-  const fail = (e: RuleError | string) => setError(typeof e === "string" ? e : messageForCode(e));
+  const fail = (e: RuleError) => setError(messageForCode(e));
 
   const run = async (action: Action) => {
     setBusy(true);
@@ -120,15 +143,13 @@ export function useTurnController(
     });
   };
 
-  const selectedCards = preview.hand.filter((c) => selected.has(c.id));
-
-  const layDown = () => {
+  const layDownSelected = () => {
     if (!arrangeMeld(selectedCards)) return fail({ code: "INVALID_MELD", cardIds: [] });
     stage([...staged, { type: "newMeld", cardIds: selectedCards.map((c) => c.id) }]);
   };
 
   const pressMeld = (meldId: string) => {
-    if (!isMyTurn || selected.size === 0 || (view.turn.phase !== "play" && !taking)) return;
+    if (selected.size === 0 || !(playPhase || taking)) return;
     const ids = selectedCards.map((c) => c.id);
     if (meldId.startsWith(STAGED_PREFIX)) {
       // Adding to a meld staged this turn: merge into that newMeld play.
@@ -158,102 +179,99 @@ export function useTurnController(
     else void run(action);
   };
 
-  const confirmTake = () => {
+  const startTakePile = () => {
     if (!top) return;
+    if (view.discardPileLocked) return fail({ code: "DISCARD_PILE_LOCKED" });
+    if (takeAnalysis.kind !== "fits") return;
+    // Start from a ready-made legal take; the player can undo and build their own.
+    setMode("takingPile");
+    setError(null);
+    setStaged(takeAnalysis.plays);
+    setSelected(new Set());
+  };
+
+  const cancelTake = () => {
+    setMode("idle");
+    setStaged([]);
+    setSelected(new Set());
+    setError(null);
+  };
+
+  const confirmTake = () => {
     const r = resolveTakeDiscardPile(context(view.hand, false), view.discardPile, staged);
     if (!r.ok) return fail(r.error);
     void run({ type: "takeDiscardPile", plays: staged });
   };
 
-  // ------------------------------------------------------------ hint + buttons
-  const laidCardPoints = preview.laidPoints;
-  let hint: string;
-  let buttons: ActionButton[] = [];
-  let extraButton: ActionButton | null = null;
-  const canLayDown = selected.size >= 3;
-  const topName = top ? t.cardName(top.rank, top.suit) : "";
+  const emptyHand = preview.hand.length === 0;
+  const can = {
+    draw: drawPhase && !taking && !busy,
+    // Only when the top card actually fits: otherwise the pile can't be taken anyway.
+    takePile: drawPhase && !taking && !busy && takeAnalysis.kind === "fits",
+    discard: playPhase && !busy && selected.size === 1,
+    layDown: (playPhase || taking) && !busy && selected.size >= 3,
+    extend: (playPhase || taking) && !busy && selected.size >= 1,
+    undo: (playPhase || taking) && !busy && staged.length > 0,
+    goOut: playPhase && !busy && emptyHand && hasCleanCanasta(preview.melds),
+    redraw: playPhase && !busy && view.turn.canRedraw && staged.length === 0,
+    confirmTake: taking && !busy && staged.length > 0,
+  };
 
-  if (!isMyTurn) {
-    hint = "";
-  } else if (view.turn.phase === "draw" && !taking) {
-    hint = t.hints.drawFirst;
-    buttons = [
-      { label: t.actions.draw, kind: "primary", onPress: () => void run({ type: "drawFromStock" }) },
-      {
-        label: t.actions.takeDiscardPile,
-        kind: "secondary",
-        disabled: !top || view.discardPileLocked,
-        onPress: () => {
-          if (!top) return;
-          setMode("takingPile");
-          setSelected(new Set([top.id]));
-          setError(null);
-        },
-      },
-    ];
+  // ------------------------------------------------------------------ hint
+  const topName = top ? t.cardName(top.rank, top.suit) : "";
+  // The hand bar already shows opening progress; mention it here only once cards are staged.
+  const openingNote =
+    !opened && preview.laidPoints > 0 ? `${t.hints.openingMinimum(minimum, preview.laidPoints)} · ` : "";
+  let hint = "";
+  if (drawPhase && !taking) {
+    // The status panel says whether the pile fits; the footer only says what to tap.
+    hint = takeAnalysis.kind === "fits" ? t.hints.tapPileOrStock : t.hints.tapStock;
   } else if (taking) {
-    hint = opened ? t.hints.takePile(topName) : t.hints.takePileOpening(topName, minimum);
-    if (!opened && laidCardPoints > 0) hint = t.hints.openingMinimum(minimum, laidCardPoints);
-    buttons = [
-      {
-        label: t.actions.cancel,
-        kind: "secondary",
-        onPress: () => {
-          setMode("idle");
-          setStaged([]);
-          setSelected(new Set());
-          setError(null);
-        },
-      },
-      { label: t.actions.layDown, kind: "primary", disabled: !canLayDown, onPress: layDown },
-      { label: t.actions.confirmTake, kind: "primary", disabled: staged.length === 0, onPress: confirmTake },
-    ];
-  } else {
-    const emptyHand = preview.hand.length === 0;
-    const canGoOut = hasCleanCanasta(preview.melds);
-    hint = !opened
-      ? t.hints.openingMinimum(minimum, laidCardPoints)
-      : emptyHand && canGoOut
-        ? t.hints.canGoOut
-        : selected.size > 0
-          ? t.hints.selected
-          : t.hints.selectToLayDown;
-    buttons = [
-      { label: t.actions.undo, kind: "secondary", disabled: staged.length === 0, onPress: undo },
-      { label: t.actions.layDown, kind: "primary", disabled: !canLayDown, onPress: layDown },
-      emptyHand
-        ? { label: t.actions.goOut, kind: "primary", disabled: !canGoOut, onPress: () => commit(null) }
-        : {
-            label: t.actions.discard,
-            kind: "primary",
-            disabled: selected.size !== 1,
-            onPress: () => commit([...selected][0] as CardId),
-          },
-    ];
-    if (view.turn.canRedraw && staged.length === 0) {
-      extraButton = {
-        label: t.actions.redraw,
-        kind: "secondary",
-        onPress: () => void run({ type: "redrawFirstCard" }),
-      };
-    }
+    const suggested = takeAnalysis.kind === "fits" && staged === takeAnalysis.plays;
+    hint =
+      staged.length === 0
+        ? `${openingNote}${t.hints.takePile(topName)}`
+        : suggested
+          ? t.hints.pileSuggested
+          : t.hints.confirmTake;
+  } else if (playPhase) {
+    if (can.goOut) hint = t.hints.canGoOut;
+    else if (selected.size === 0) hint = `${openingNote}${t.hints.selectCards}`;
+    else if (selected.size === 1) hint = t.hints.oneSelected;
+    else if (selected.size === 2) hint = t.hints.twoSelected;
+    else hint = `${openingNote}${t.hints.manySelected}`;
   }
-  if (busy) buttons = buttons.map((b) => ({ ...b, disabled: true }));
 
   return {
     isMyTurn,
+    taking,
     hand: preview.hand,
     ourMelds: preview.melds,
     stagedMeldIds,
     selectedIds: selected,
     pileCardId: taking ? top.id : null,
+    drawnCardId: playPhase ? view.turn.drawnCardId : null,
+    takeAnalysis,
     hint,
     error,
-    buttons,
-    extraButton,
     busy,
+    can,
     toggleCard,
+    selectCards: (ids) => {
+      if (!isMyTurn || busy) return;
+      setError(null);
+      setSelected(new Set(ids));
+    },
+    draw: () => void run({ type: "drawFromStock" }),
+    startTakePile,
+    confirmTake,
+    cancelTake,
+    discardSelected: () => commit([...selected][0] as CardId),
+    layDownSelected,
     pressMeld,
+    undo,
+    goOut: () => commit(null),
+    redraw: () => void run({ type: "redrawFirstCard" }),
     confirmGoOut: {
       open: goOutPending !== null,
       confirm: () => {

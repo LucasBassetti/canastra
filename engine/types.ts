@@ -46,6 +46,7 @@ export type RuleError =
   | { code: "OPENING_MINIMUM_NOT_MET"; needed: number; got: number }
   | { code: "MUST_DISCARD" }
   | { code: "MUST_KEEP_A_CARD" }
+  | { code: "NEEDS_CLEAN_MELD" }
   | { code: "REDRAW_NOT_ALLOWED" };
 
 export type RoundEndReason = "wentOut" | "stockExhausted";

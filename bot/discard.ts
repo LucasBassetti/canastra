@@ -1,15 +1,13 @@
 import { type Card, cardPoints, locksDiscardPile } from "../engine/cards";
-import { arrangeMeld, isDirty, type Meld } from "../engine/melds";
+import { arrangeMeld, type Meld } from "../engine/melds";
 import { isWildCard, positionsOf } from "./runs";
 
 export type DiscardContext = {
   hand: readonly Card[];
-  opponentMelds: readonly Meld[];
   ownMelds: readonly Meld[];
-  /** Cards the next player (the opponent who can take the pile) discarded this round. */
-  nextPlayerDiscards: readonly Card[];
   pileSize: number;
-  nextPlayerTeamOpened: boolean;
+  /** Probability (0..1) that this discard lets the next player take the pile. */
+  takeRisk: (card: Card) => number;
 };
 
 const distance = (a: Card, b: Card) => {
@@ -18,10 +16,16 @@ const distance = (a: Card, b: Card) => {
   return best;
 };
 
+/**
+ * A card that locks the pile (2, joker, black 3) is a safe discard we can play whenever every
+ * other discard is risky. Spending it early wastes that safety, so it carries a reserve value.
+ */
+const SAFE_DISCARD_RESERVE = 45;
+
 /** How much we want to keep this card. */
 function keepValue(card: Card, ctx: DiscardContext): number {
   if (isWildCard(card)) return 200;
-  let value = 0;
+  let value = locksDiscardPile(card) ? SAFE_DISCARD_RESERVE : 0;
   for (const other of ctx.hand) {
     if (other === card || other.suit !== card.suit || isWildCard(other)) continue;
     const d = distance(card, other);
@@ -36,26 +40,21 @@ function keepValue(card: Card, ctx: DiscardContext): number {
   return value;
 }
 
-/** How likely this card hands the discard pile to the next opponent. */
+/** Cost of handing over the pile: risk weighted by how many cards it would give away. */
 function danger(card: Card, ctx: DiscardContext): number {
-  if (locksDiscardPile(card)) return -40; // safe and also blocks the pile for them
-  let risk = 15;
-  for (const meld of ctx.opponentMelds) {
-    if (isDirty(meld) || meld.suit !== card.suit) continue;
-    const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), card]);
-    if (arrangement && !arrangement.slots.some((s) => s.isWild)) risk += 70;
-  }
-  if (ctx.nextPlayerDiscards.some((d) => d.suit === card.suit && distance(d, card) <= 1)) risk -= 10;
-  if (!ctx.nextPlayerTeamOpened) risk *= 0.6;
-  return risk * (1 + ctx.pileSize / 6);
+  if (locksDiscardPile(card)) return 0; // the next player can't take a locked pile
+  return 100 * ctx.takeRisk(card) * (1 + ctx.pileSize / 6);
 }
+
+export const discardScore = (card: Card, ctx: DiscardContext) =>
+  keepValue(card, ctx) + danger(card, ctx) - cardPoints(card) * 0.5;
 
 /** Picks the card to discard: lowest keep value plus danger, dumping points on ties. */
 export function chooseDiscard(ctx: DiscardContext): Card {
   let best: Card | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
   for (const card of ctx.hand) {
-    const score = keepValue(card, ctx) + danger(card, ctx) - cardPoints(card) * 0.5;
+    const score = discardScore(card, ctx);
     if (score < bestScore) {
       best = card;
       bestScore = score;
@@ -64,6 +63,3 @@ export function chooseDiscard(ctx: DiscardContext): Card {
   if (!best) throw new Error("Cannot discard from an empty hand");
   return best;
 }
-
-export const discardScore = (card: Card, ctx: DiscardContext) =>
-  keepValue(card, ctx) + danger(card, ctx) - cardPoints(card) * 0.5;

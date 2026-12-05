@@ -1,6 +1,7 @@
 import { t } from "../../i18n/pt-BR";
 import { PlayingCard } from "../../ui/PlayingCard";
 import type { MeldViewModel } from "./types";
+import { useNewIds } from "./useNewIds";
 
 const CANASTA_LENGTH = 7;
 
@@ -8,9 +9,15 @@ type MeldViewProps = {
   meld: MeldViewModel;
   /** When set, the meld is a button (e.g. to add selected cards to it). */
   onPress?: () => void;
+  /** True for melds that appear after the table is on screen: their cards animate in. */
+  animateOnMount?: boolean;
 };
 
-export function MeldView({ meld, onPress }: MeldViewProps) {
+export function MeldView({ meld, onPress, animateOnMount = false }: MeldViewProps) {
+  const freshIds = useNewIds(
+    meld.cards.map((c) => c.id),
+    animateOnMount,
+  );
   const isCanasta = meld.cards.length >= CANASTA_LENGTH;
   const kindLabel = meld.isDirty ? t.table.dirty : t.table.clean;
   const suit = meld.cards.find((c) => c.suit !== null)?.suit ?? null;
@@ -24,13 +31,13 @@ export function MeldView({ meld, onPress }: MeldViewProps) {
             key={card.id}
             card={card}
             size="meld"
-            className={i === 0 ? "" : "-ml-[calc(var(--meld-card-w)*0.53)]"}
+            className={`${i === 0 ? "" : "-ml-[calc(var(--meld-card-w)*0.53)]"} ${freshIds.has(card.id) ? "card-enter" : ""}`}
           />
         ))}
       </div>
       {isCanasta && (
         <span
-          className={`absolute inset-x-0 bottom-0 rounded-b-[6px] py-[1px] text-center text-[14px] font-extrabold uppercase tracking-wide text-ink-black ${
+          className={`absolute inset-x-0 bottom-0 rounded-b-[6px] py-[1px] text-center text-[max(10px,calc(var(--meld-card-w)*0.3))] font-extrabold uppercase tracking-wide text-ink-black ${
             meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
           }`}
         >
@@ -46,7 +53,7 @@ export function MeldView({ meld, onPress }: MeldViewProps) {
         type="button"
         onClick={onPress}
         aria-label={label}
-        className={`relative rounded-[6px] ${meld.isStaged ? "outline-[3px] outline-offset-2 outline-turn outline-dashed" : ""}`}
+        className={`relative rounded-[6px] outline-offset-2 ${meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : "outline-2 outline-white/80 outline-solid"}`}
       >
         {content}
       </button>
