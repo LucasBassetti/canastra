@@ -25,6 +25,12 @@ export function rowsNeeded(meldLengths: readonly number[], cardWidth: number, wi
   return rows;
 }
 
+/** Height the melds take at a given card width (0 when there are none). */
+export function meldsHeight(meldLengths: readonly number[], cardWidth: number, width: number): number {
+  const rows = rowsNeeded(meldLengths, cardWidth, width);
+  return rows * cardWidth * CARD_RATIO + Math.max(0, rows - 1) * ROW_GAP;
+}
+
 /**
  * Largest card width (whole pixels) at which every meld fits in the box without scrolling.
  * Falls back to the minimum when even that doesn't fit (the box then scrolls).

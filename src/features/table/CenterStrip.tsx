@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Card } from "../../../engine/cards";
 import { t } from "../../i18n/pt-BR";
 import { PlayingCard } from "../../ui/PlayingCard";
+import { DROP_PILE, useDropTarget } from "./TableDnd";
 
 type PileTarget = { enabled: boolean; onPress: () => void; label: string };
 
@@ -30,15 +31,19 @@ type CenterStripProps = {
   actions: StatusAction[];
   stock: PileTarget;
   pile: PileTarget;
+  /** The pile accepts a single card dragged from the hand (discard). */
+  pileDroppable?: boolean;
 };
 
 const TARGET_RING = "rounded-[10px] outline-[3px] outline-offset-2 outline-turn outline-solid";
-const LABEL = "whitespace-nowrap text-[12px] font-bold uppercase tracking-wide text-white/80";
+const LABEL_BASE = "whitespace-nowrap text-[12px] font-bold uppercase tracking-wide";
+const LABEL = `${LABEL_BASE} text-white/80`;
 
 /** Middle of the table: stock, a status panel (whose turn, what matters now), discard pile. */
 export function CenterStrip(props: CenterStripProps) {
   const { stockCount, discardPile, locked, taking, isMyTurn, stock, pile } = props;
   const visiblePile = taking ? discardPile.slice(0, -1) : discardPile;
+  const pileDrop = useDropTarget(DROP_PILE, props.pileDroppable ?? false);
   const top = visiblePile.at(-1) ?? null;
 
   return (
@@ -50,13 +55,16 @@ export function CenterStrip(props: CenterStripProps) {
         aria-label={stock.label}
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
-        <span className={`relative ${stock.enabled ? TARGET_RING : ""}`}>
+        {/* When it's time to draw, the stock pulses and hops so it's the obvious next tap. */}
+        <span className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} draw-cue` : ""}`}>
           <PlayingCard card={null} size="pile" />
           <span className="absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full border-2 border-felt-950 bg-white px-1.5 text-[16px] font-extrabold text-ink-black tabular-nums">
             {stockCount}
           </span>
         </span>
-        <span className={LABEL}>{t.table.stock}</span>
+        <span className={stock.enabled ? `${LABEL_BASE} text-turn` : LABEL}>
+          {stock.enabled ? t.table.drawLabel : t.table.stock}
+        </span>
       </button>
 
       <section
@@ -70,7 +78,7 @@ export function CenterStrip(props: CenterStripProps) {
         ) : (
           <span className="flex max-w-full items-center gap-2 px-1 text-[17px] font-extrabold">
             <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-turn" />
-            <span className="truncate">{props.waitingFor}</span>
+            <span className="line-clamp-2 text-balance">{props.waitingFor}</span>
           </span>
         )}
         {props.error ? (
@@ -93,13 +101,16 @@ export function CenterStrip(props: CenterStripProps) {
       </section>
 
       <button
+        ref={pileDrop.setNodeRef}
         type="button"
         onClick={pile.onPress}
         disabled={!pile.enabled}
         aria-label={pile.label}
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
-        <span className={`relative ${pile.enabled ? TARGET_RING : ""}`}>
+        <span
+          className={`relative ${pile.enabled || pileDrop.dragging ? TARGET_RING : ""} ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
+        >
           {top === null ? (
             <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
           ) : (
@@ -114,7 +125,7 @@ export function CenterStrip(props: CenterStripProps) {
           )}
         </span>
         {locked && !taking ? (
-          <span className={`flex items-center gap-1 ${LABEL} text-white`}>
+          <span className={`flex items-center gap-1 ${LABEL_BASE} text-white`}>
             <LockIcon />
             {t.table.discardPileLocked}
           </span>

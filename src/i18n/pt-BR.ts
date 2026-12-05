@@ -84,6 +84,7 @@ export const t = {
     discardPile: "Lixo",
     discardPileLocked: "Travado",
     stock: "Monte",
+    drawLabel: "Comprar",
     stockCount: (n: number) => `${n} cartas no monte`,
     clean: "Limpa",
     dirty: "Suja",

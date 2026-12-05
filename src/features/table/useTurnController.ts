@@ -54,6 +54,10 @@ export type TurnController = {
   discardSelected: () => void;
   layDownSelected: () => void;
   pressMeld: (meldId: string) => void;
+  /** Drag and drop: the same moves with explicit cards instead of the selection. */
+  addCardsToMeld: (meldId: string, cardIds: CardId[]) => void;
+  layDownCards: (cardIds: CardId[]) => void;
+  discardCard: (cardId: CardId) => void;
   undo: () => void;
   goOut: () => void;
   redraw: () => void;
@@ -145,19 +149,16 @@ export function useTurnController(
     });
   };
 
-  const layDownSelected = () => {
-    if (!arrangeMeld(selectedCards)) return fail({ code: "INVALID_MELD", cardIds: [] });
-    stage([...staged, { type: "newMeld", cardIds: selectedCards.map((c) => c.id) }]);
-  };
-
-  const pressMeld = (meldId: string) => {
+  const layDownCards = (cardIds: CardId[]) => {
     if (!(playPhase || taking)) return;
-    if (selected.size === 0) {
-      // Tapping a meld staged this turn takes it back into the hand.
-      if (meldId.startsWith(STAGED_PREFIX)) removeStagedMeld(Number(meldId.slice(STAGED_PREFIX.length)) - 1);
-      return;
-    }
-    const ids = selectedCards.map((c) => c.id);
+    const cards = preview.hand.filter((c) => cardIds.includes(c.id));
+    if (cards.length < 3 || !arrangeMeld(cards)) return fail({ code: "INVALID_MELD", cardIds: [] });
+    stage([...staged, { type: "newMeld", cardIds: cards.map((c) => c.id) }]);
+  };
+  const layDownSelected = () => layDownCards(selectedCards.map((c) => c.id));
+
+  const addCardsToMeld = (meldId: string, ids: CardId[]) => {
+    if (!(playPhase || taking) || ids.length === 0) return;
     if (meldId.startsWith(STAGED_PREFIX)) {
       // Adding to a meld staged this turn: merge into that newMeld play.
       const index = Number(meldId.slice(STAGED_PREFIX.length)) - 1;
@@ -170,6 +171,19 @@ export function useTurnController(
       return stage(next);
     }
     stage([...staged, { type: "extendMeld", meldId, cardIds: ids }]);
+  };
+
+  const pressMeld = (meldId: string) => {
+    if (!(playPhase || taking)) return;
+    if (selected.size === 0) {
+      // Tapping a meld staged this turn takes it back into the hand.
+      if (meldId.startsWith(STAGED_PREFIX)) removeStagedMeld(Number(meldId.slice(STAGED_PREFIX.length)) - 1);
+      return;
+    }
+    addCardsToMeld(
+      meldId,
+      selectedCards.map((c) => c.id),
+    );
   };
 
   /** Drops the n-th newMeld play staged this turn; its cards go back to the hand. */
@@ -289,6 +303,11 @@ export function useTurnController(
     discardSelected: () => commit([...selected][0] as CardId),
     layDownSelected,
     pressMeld,
+    addCardsToMeld,
+    layDownCards,
+    discardCard: (cardId) => {
+      if (playPhase && !busy) commit(cardId);
+    },
     undo,
     goOut: () => commit(null),
     redraw: () => void run({ type: "redrawFirstCard" }),

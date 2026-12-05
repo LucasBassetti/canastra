@@ -1,12 +1,4 @@
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { CSSProperties } from "react";
 import type { Card, CardId } from "../../../engine/cards";
@@ -41,7 +33,6 @@ type HandViewProps = {
   groups: HandGroup[];
   selectedIds: ReadonlySet<CardId>;
   onToggle: (id: CardId) => void;
-  onReorder: (ids: CardId[]) => void;
   /** Card borrowed from the discard pile while taking it. */
   pileCardId?: CardId | null;
   /** Card just drawn from the stock. */
@@ -49,11 +40,12 @@ type HandViewProps = {
   disabled?: boolean;
 };
 
-/** The player's hand in up to two rows. Tap to select; drag to rearrange. */
+/**
+ * The player's hand in up to three rows. Tap to select; drag to rearrange or onto the table
+ * (the drag context lives in TableDnd so cards can travel to melds and the pile).
+ */
 export function HandView(props: HandViewProps) {
-  const { cards, groups, onReorder } = props;
-  // A short drag threshold keeps taps as taps (select) and longer moves as drags (reorder).
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  const { cards, groups } = props;
   const ids = cards.map((c) => c.id);
   const groupColor = new Map<CardId, string>();
   groups.forEach((g, i) => {
@@ -62,37 +54,30 @@ export function HandView(props: HandViewProps) {
 
   const rows = splitRows(cards);
 
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
-  };
-
   return (
     <section
       aria-label={t.table.yourHand}
       className="px-2 pt-4 [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] [--row-w:calc(min(100vw,520px)-40px)]"
     >
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={ids} strategy={rectSortingStrategy}>
-          {rows.map((row, rowIndex) => (
-            <div
-              key={["top-row", "middle-row", "bottom-row"][rowIndex]}
-              style={{ "--k": row.length } as CSSProperties}
-              className={`flex justify-center ${rowIndex > 0 ? "mt-[calc(var(--hand-card-w)*-0.62)]" : ""}`}
-            >
-              {row.map((card, i) => (
-                <SortableCard
-                  key={card.id}
-                  card={card}
-                  first={i === 0}
-                  color={groupColor.get(card.id)}
-                  {...props}
-                />
-              ))}
-            </div>
-          ))}
-        </SortableContext>
-      </DndContext>
+      <SortableContext items={ids} strategy={rectSortingStrategy}>
+        {rows.map((row, rowIndex) => (
+          <div
+            key={["top-row", "middle-row", "bottom-row"][rowIndex]}
+            style={{ "--k": row.length } as CSSProperties}
+            className={`flex justify-center ${rowIndex > 0 ? "mt-[calc(var(--hand-card-w)*-0.62)]" : ""}`}
+          >
+            {row.map((card, i) => (
+              <SortableCard
+                key={card.id}
+                card={card}
+                first={i === 0}
+                color={groupColor.get(card.id)}
+                {...props}
+              />
+            ))}
+          </div>
+        ))}
+      </SortableContext>
     </section>
   );
 }
@@ -135,7 +120,7 @@ function SortableCard({
       }}
       className={`relative rounded-[8px] ${
         selected ? "-translate-y-[16px]" : ""
-      } ${isDragging ? "z-30 scale-105 shadow-2xl" : ""}`}
+      } ${isDragging ? "opacity-35" : ""}`}
     >
       <PlayingCard card={card} size="hand" selected={selected} />
       {color && (
