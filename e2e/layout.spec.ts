@@ -69,7 +69,7 @@ test("staging a meld keeps the footer to one compact row", async ({ browser }) =
     .getByRole("button", { name: /Selecionar jogo de/ })
     .first()
     .click();
-  await page.getByRole("button", { name: /Novo jogo/ }).click();
+  await page.getByRole("button", { name: /novo jogo/i }).click();
   // The meld just laid down animates in, card by card.
   await expect(page.locator(".card-enter")).toHaveCount(3);
   const undo = page.getByRole("button", { name: "Desfazer" });

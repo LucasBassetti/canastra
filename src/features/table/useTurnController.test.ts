@@ -27,3 +27,27 @@ describe("taking the discard pile from the table", () => {
     expect(c.can.takePile).toBe(false);
   });
 });
+
+describe("adjusting a suggested take", () => {
+  it("removes a staged meld when it is tapped", async () => {
+    const { act } = await import("@testing-library/react");
+    const view = projectView(
+      setupGame({
+        turnSeat: 0,
+        hands: { 0: "H4 H5 SJ SQ SK SA D8 D9 D10 C3 C4 C5 S2 D3", 1: "C9" },
+        pile: "H6",
+        opened: { A: true },
+      }),
+      0,
+    );
+    const hook = renderHook(() => useTurnController(view, async () => null));
+    act(() => hook.result.current.startTakePile());
+    const staged = [...hook.result.current.stagedMeldIds];
+    expect(staged.length).toBeGreaterThan(0);
+    // With the team already open, the suggestion is just the meld that uses the pile's card.
+    expect(staged).toHaveLength(1);
+    expect(hook.result.current.can.undo).toBe(true);
+    act(() => hook.result.current.pressMeld(staged[0] as string));
+    expect(hook.result.current.stagedMeldIds.size).toBe(0);
+  });
+});

@@ -68,7 +68,7 @@ export function CenterStrip(props: CenterStripProps) {
             {t.table.yourTurn}
           </span>
         ) : (
-          <span className="flex max-w-full items-center gap-2 px-6 text-[17px] font-extrabold">
+          <span className="flex max-w-full items-center gap-2 px-1 text-[17px] font-extrabold">
             <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-turn" />
             <span className="truncate">{props.waitingFor}</span>
           </span>

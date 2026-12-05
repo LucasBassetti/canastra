@@ -15,10 +15,11 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Screen } from "../../ui/Screen";
 import { TableScreen } from "../table/TableScreen";
-import type { SeatMeta } from "../table/types";
+import type { SeatMeta, TableDraft } from "../table/types";
 import { useTurnController } from "../table/useTurnController";
 import { describeEvent } from "./eventText";
 import { RoundSummaryDialog } from "./RoundSummaryDialog";
+import { useShareDraft } from "./useShareDraft";
 
 export function GameScreen() {
   const { gameId } = useParams();
@@ -36,7 +37,14 @@ export function GameScreen() {
       </Screen>
     );
   }
-  return <GameTable gameId={id} view={data.view as PlayerView} seats={withBotNames(data.seats)} />;
+  return (
+    <GameTable
+      gameId={id}
+      view={data.view as PlayerView}
+      seats={withBotNames(data.seats)}
+      draft={data.draft as TableDraft | null}
+    />
+  );
 }
 
 /** Bots get numbered names ("Robô 1", "Robô 2") so "Vez de Robô 2" says which one is playing. */
@@ -45,7 +53,17 @@ function withBotNames(seats: SeatMeta[]): SeatMeta[] {
   return seats.map((s) => (s.isBot ? { ...s, name: `${t.table.bot} ${++n}` } : s));
 }
 
-function GameTable({ gameId, view, seats }: { gameId: Id<"games">; view: PlayerView; seats: SeatMeta[] }) {
+function GameTable({
+  gameId,
+  view,
+  seats,
+  draft,
+}: {
+  gameId: Id<"games">;
+  view: PlayerView;
+  seats: SeatMeta[];
+  draft: TableDraft | null;
+}) {
   const navigate = useNavigate();
   const act = useMutation(api.games.act);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -59,6 +77,7 @@ function GameTable({ gameId, view, seats }: { gameId: Id<"games">; view: PlayerV
     }
   };
   const controller = useTurnController(view, send);
+  useShareDraft(gameId, view, controller.isMyTurn ? controller.stagedPlays : []);
 
   const wasMyTurn = useRef(controller.isMyTurn);
   useEffect(() => {
@@ -75,7 +94,12 @@ function GameTable({ gameId, view, seats }: { gameId: Id<"games">; view: PlayerV
         view={view}
         seats={seats}
         controller={controller}
-        lastEvent={describeEvent(view.log.at(-1), seats, view.seat)}
+        lastEvent={
+          draft && draft.seat !== view.seat
+            ? t.table.drafting(seats[draft.seat]?.name ?? t.table.bot)
+            : describeEvent(view.log.at(-1), seats, view.seat)
+        }
+        draft={draft && draft.seat !== view.seat ? draft : null}
         onMenu={() => setMenuOpen(true)}
       />
 

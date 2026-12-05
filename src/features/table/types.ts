@@ -23,3 +23,11 @@ export type MeldViewModel = {
 };
 
 export type SeatMeta = { name: string | null; isBot: boolean; takenOver: boolean };
+
+/** Another player's melds being laid down right now (not sent yet), as the server shares them. */
+export type TableDraft = {
+  seat: number;
+  team: "A" | "B";
+  melds: import("../../../engine/melds").Meld[];
+  newMeldIds: string[];
+};

@@ -2,7 +2,7 @@
 
 Online Canastra (Brazilian rules) for 4 players in 2 teams, mobile-first PWA. Empty seats can be filled with bots.
 
-Live: https://canastra-iota.vercel.app
+Live: https://canastra-familia.vercel.app
 
 - Rules (Portuguese, authoritative): [`REGRAS.md`](REGRAS.md)
 - Design: [`docs/superpowers/specs/2026-12-05-canastra-design.md`](docs/superpowers/specs/2026-12-05-canastra-design.md)

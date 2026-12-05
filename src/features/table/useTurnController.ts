@@ -29,6 +29,8 @@ export type TurnController = {
   drawnCardId: CardId | null;
   /** Whether the top of the discard pile works for us (shown on the pile and in hints). */
   takeAnalysis: TakeAnalysis;
+  /** Plays laid down this turn but not sent yet (shared live with the table). */
+  stagedPlays: Play[];
   hint: string;
   error: string | null;
   busy: boolean;
@@ -149,7 +151,12 @@ export function useTurnController(
   };
 
   const pressMeld = (meldId: string) => {
-    if (selected.size === 0 || !(playPhase || taking)) return;
+    if (!(playPhase || taking)) return;
+    if (selected.size === 0) {
+      // Tapping a meld staged this turn takes it back into the hand.
+      if (meldId.startsWith(STAGED_PREFIX)) removeStagedMeld(Number(meldId.slice(STAGED_PREFIX.length)) - 1);
+      return;
+    }
     const ids = selectedCards.map((c) => c.id);
     if (meldId.startsWith(STAGED_PREFIX)) {
       // Adding to a meld staged this turn: merge into that newMeld play.
@@ -163,6 +170,18 @@ export function useTurnController(
       return stage(next);
     }
     stage([...staged, { type: "extendMeld", meldId, cardIds: ids }]);
+  };
+
+  /** Drops the n-th newMeld play staged this turn; its cards go back to the hand. */
+  const removeStagedMeld = (index: number) => {
+    let seen = -1;
+    const next = staged.filter((p) => {
+      if (p.type !== "newMeld") return true;
+      seen++;
+      return seen !== index;
+    });
+    setStaged(next);
+    setError(null);
   };
 
   const undo = () => {
@@ -252,6 +271,7 @@ export function useTurnController(
     pileCardId: taking ? top.id : null,
     drawnCardId: playPhase ? view.turn.drawnCardId : null,
     takeAnalysis,
+    stagedPlays: staged,
     hint,
     error,
     busy,

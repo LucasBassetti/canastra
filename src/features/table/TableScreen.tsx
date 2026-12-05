@@ -9,7 +9,7 @@ import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
 import { TeamPanel } from "./TeamPanel";
-import type { MeldViewModel, SeatMeta, SeatViewModel } from "./types";
+import type { MeldViewModel, SeatMeta, SeatViewModel, TableDraft } from "./types";
 import { useHandOrder } from "./useHandOrder";
 import type { TurnController } from "./useTurnController";
 
@@ -19,6 +19,8 @@ type TableScreenProps = {
   controller: TurnController;
   lastEvent: string | null;
   onMenu: () => void;
+  /** Another player's melds being laid down right now, shown dashed until sent. */
+  draft?: TableDraft | null;
 };
 
 const toMeldModels = (melds: Meld[], staged?: ReadonlySet<string>): MeldViewModel[] =>
@@ -29,7 +31,14 @@ const toMeldModels = (melds: Meld[], staged?: ReadonlySet<string>): MeldViewMode
     isStaged: staged?.has(m.id),
   }));
 
-export function TableScreen({ view, seats, controller: c, lastEvent, onMenu }: TableScreenProps) {
+export function TableScreen({
+  view,
+  seats,
+  controller: c,
+  lastEvent,
+  onMenu,
+  draft = null,
+}: TableScreenProps) {
   const seatModel = (seat: Seat): SeatViewModel => {
     const meta = seats[seat];
     return {
@@ -62,14 +71,10 @@ export function TableScreen({ view, seats, controller: c, lastEvent, onMenu }: T
   const actions: StatusAction[] = [];
   if (c.taking) {
     actions.push({ label: t.actions.cancel, onPress: c.cancelTake, icon: "close" });
-    if (c.can.layDown)
-      actions.push({ label: t.actions.newMeld, onPress: c.layDownSelected, primary: true, icon: "plus" });
     if (c.can.confirmTake)
       actions.push({ label: t.actions.confirmTake, onPress: c.confirmTake, primary: true });
   } else {
     if (c.can.undo) actions.push({ label: t.actions.undo, onPress: c.undo, icon: "undo" });
-    if (c.can.layDown)
-      actions.push({ label: t.actions.newMeld, onPress: c.layDownSelected, primary: true, icon: "plus" });
     if (c.can.redraw) actions.push({ label: t.actions.redraw, onPress: c.redraw, icon: "redraw" });
     if (c.can.goOut) actions.push({ label: t.actions.goOut, onPress: c.goOut, primary: true });
   }
@@ -117,7 +122,11 @@ export function TableScreen({ view, seats, controller: c, lastEvent, onMenu }: T
         side="them"
         score={view.scores[otherTeam(view.team)]}
         members={them}
-        melds={toMeldModels(view.melds[otherTeam(view.team)])}
+        melds={
+          draft?.team === otherTeam(view.team)
+            ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
+            : toMeldModels(view.melds[otherTeam(view.team)])
+        }
       />
 
       <CenterStrip
@@ -152,8 +161,15 @@ export function TableScreen({ view, seats, controller: c, lastEvent, onMenu }: T
         side="us"
         score={view.scores[view.team]}
         members={us}
-        melds={toMeldModels(c.ourMelds, c.stagedMeldIds)}
-        onMeldPress={c.can.extend ? c.pressMeld : undefined}
+        melds={
+          draft?.team === view.team
+            ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
+            : toMeldModels(c.ourMelds, c.stagedMeldIds)
+        }
+        // Taps add selected cards, or take back a meld staged this turn.
+        onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
+        extendable={c.can.extend}
+        onNewMeld={c.can.layDown ? c.layDownSelected : undefined}
       />
 
       <div
