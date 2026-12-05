@@ -169,7 +169,7 @@ Quem compra a última carta do monte joga a vez normal (pode baixar e descarta).
 
 - Dupla com pelo menos 1 canastra limpa: `pontos = mesa` (a mão **não** é descontada).
 - Dupla sem canastra limpa: `pontos = −250`.
-- Se **nenhuma** das duas tem canastra limpa: as duas fazem **0**.
+- Se **nenhuma** das duas tem canastra limpa: as duas fazem **−250**.
 
 ### 8.3 Exemplo
 

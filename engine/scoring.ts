@@ -54,14 +54,6 @@ const PENALTY_ONLY = score({
   noCleanCanastaPenalty: NO_CLEAN_CANASTA_PENALTY,
 });
 
-const ZERO = score({
-  meldPoints: 0,
-  canastaBonus: 0,
-  goOutBonus: 0,
-  handPenalty: 0,
-  noCleanCanastaPenalty: 0,
-});
-
 /** Round scoring per REGRAS §8. */
 export function scoreRound(
   melds: Record<TeamId, Meld[]>,
@@ -72,10 +64,9 @@ export function scoreRound(
   const result = {} as Record<TeamId, TeamRoundScore>;
 
   if (reason === "stockExhausted") {
-    const anyClean = TEAMS.some((team) => hasCleanCanasta(melds[team]));
+    // A team without a clean canasta always takes −250, even when neither team has one.
     for (const team of TEAMS) {
-      if (!anyClean) result[team] = ZERO;
-      else if (!hasCleanCanasta(melds[team])) result[team] = PENALTY_ONLY;
+      if (!hasCleanCanasta(melds[team])) result[team] = PENALTY_ONLY;
       else {
         const totals = meldTotals(melds[team]);
         result[team] = score({
