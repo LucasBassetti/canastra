@@ -7,6 +7,8 @@ type HandGroupsBarProps = {
   groups: HandGroup[];
   /** Opening minimum still to reach, or null once the team has opened. */
   openingNeed: number | null;
+  /** Points laid down this turn toward the opening; shown instead of the hand's total while set. */
+  laidPoints?: number | null;
   onSelectGroup: (ids: CardId[]) => void;
   onOrganize: () => void;
   onMenu: () => void;
@@ -17,12 +19,13 @@ type HandGroupsBarProps = {
 export function HandGroupsBar({
   groups,
   openingNeed,
+  laidPoints = null,
   onSelectGroup,
   onOrganize,
   onMenu,
   canSelect,
 }: HandGroupsBarProps) {
-  const total = groups.reduce((sum, g) => sum + g.points, 0);
+  const total = laidPoints ?? groups.reduce((sum, g) => sum + g.points, 0);
   const reached = openingNeed !== null && total >= openingNeed;
 
   return (

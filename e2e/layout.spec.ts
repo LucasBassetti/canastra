@@ -232,3 +232,36 @@ test("while dragging, only the melds the card fits light up", async ({ browser }
   await page.screenshot({ path: ".context/screenshots/fit-drag-390.png" });
   await page.mouse.up();
 });
+
+test("a discard that fits the hand gets the pile cue instead of the stock", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa?lixo");
+  await expect(page.locator(".pile-cue")).toHaveCount(1);
+  await expect(page.locator(".draw-cue")).toHaveCount(0);
+  await expect(page.getByText(/^Pegar · \d+/)).toBeVisible();
+  // The hand bar counts what the pile take would lay down.
+  await expect(page.getByRole("img", { name: "Pra abrir: 100 de 100 pontos" })).toBeVisible();
+});
+
+for (const width of [402, 360]) {
+  test(`taking the pile shows the points and a full-width button (${width}px)`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+    await page.goto("/dev/mesa?lixo");
+    await page.getByRole("button", { name: /^Pegar o lixo, / }).click();
+    const status = page.locator("section[aria-live]");
+    await expect(status.getByRole("img", { name: "Pra abrir: 100 de 100 pontos" })).toBeVisible();
+    const take = page.getByRole("button", { name: "Pegar o lixo", exact: true });
+    await expect(take).toBeEnabled();
+    const box = (await take.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await take.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    // A fourth meld: the panel grows (or the cards shrink) so nothing is cut off.
+    for (const n of [/^2 de paus/, /^6 de paus/, /^8 de paus/])
+      await page.getByRole("button", { name: n }).click();
+    await page.getByRole("button", { name: /novo jogo/i }).click();
+    await expect(status.getByRole("img", { name: "Pra abrir: 125 de 100 pontos" })).toBeVisible();
+    const area = page.locator("section[aria-labelledby='team-us'] > div").last();
+    await expect.poll(() => area.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  });
+}

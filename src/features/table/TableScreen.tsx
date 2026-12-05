@@ -81,8 +81,13 @@ export function TableScreen({
   const actions: StatusAction[] = [];
   if (c.taking) {
     actions.push({ label: t.actions.cancel, onPress: c.cancelTake, icon: "close" });
-    if (c.can.confirmTake)
-      actions.push({ label: t.actions.confirmTake, onPress: c.confirmTake, primary: true });
+    // Always shown while taking, so the button doesn't jump in and out; greyed until the take is legal.
+    actions.push({
+      label: t.actions.confirmTake,
+      onPress: c.confirmTake,
+      primary: true,
+      disabled: !c.can.confirmTake,
+    });
   } else {
     if (c.can.undo) actions.push({ label: t.actions.undo, onPress: c.undo, icon: "undo" });
     if (c.can.redraw) actions.push({ label: t.actions.redraw, onPress: c.redraw, icon: "redraw" });
@@ -92,6 +97,10 @@ export function TableScreen({
   let detail: ReactNode = null;
   if (!c.isMyTurn) {
     detail = lastEvent;
+  } else if (c.opening) {
+    detail = <OpeningProgress laid={c.opening.laid} need={c.opening.need} />;
+  } else if (c.taking) {
+    detail = t.status.takingPile(view.discardPile.length);
   } else if (view.turn.phase === "draw" && !c.taking) {
     if (a.kind === "locked") detail = t.status.pileLocked;
     else if (a.kind === "blocked") detail = t.status.pileBlocked;
@@ -165,6 +174,7 @@ export function TableScreen({
           locked={view.discardPileLocked}
           taking={c.taking}
           isMyTurn={c.isMyTurn}
+          pileFits={c.can.takePile}
           pileDroppable={c.isMyTurn && !c.busy && view.turn.phase === "play" && !c.taking}
           waitingFor={t.table.waitingFor(activeName)}
           detail={detail}
@@ -210,6 +220,8 @@ export function TableScreen({
           <HandGroupsBar
             groups={groups}
             openingNeed={view.opened[view.team] ? null : view.openingMinimum[view.team]}
+            // While laying down: what's laid. Before taking a pile that fits: what the take reaches.
+            laidPoints={c.opening?.laid ?? c.pileOpeningPoints}
             onSelectGroup={c.selectCards}
             onOrganize={hand.organize}
             onMenu={onMenu}
@@ -243,5 +255,41 @@ function DraggedCards({ cards }: { cards: Card[] }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** Opening points laid down this turn: yellow while short, green with a check once reached. */
+function OpeningProgress({ laid, need }: { laid: number; need: number }) {
+  const reached = laid >= need;
+  return (
+    <span
+      role="img"
+      aria-label={t.table.openingProgressLabel(laid, need)}
+      className="flex flex-col items-center"
+    >
+      <span className="text-[12px] font-bold tracking-wide text-white/60 uppercase">
+        {t.status.openingCaption}
+      </span>
+      <span
+        className={`inline-flex items-center gap-1 text-[20px] leading-tight font-extrabold tabular-nums ${reached ? "text-[#4ade80]" : "text-turn"}`}
+      >
+        {reached && (
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5 12.5 10 17.5 19 7" />
+          </svg>
+        )}
+        {t.status.opening(laid, need)}
+      </span>
+    </span>
   );
 }

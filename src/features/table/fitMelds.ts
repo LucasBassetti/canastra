@@ -1,10 +1,12 @@
-export const MELD_CARD_MAX = 46;
+export const MELD_CARD_MAX = 54;
 export const MELD_CARD_MIN = 22;
 /** Share of a meld card left visible under the next one (corner index strip). */
 export const MELD_VISIBLE = 0.47;
 const CARD_RATIO = 1.4;
 const ROW_GAP = 8;
 const COL_GAP = 6;
+/** Room kept free on each row: sub-pixel widths and scrollbars must not push a meld to a new row. */
+const ROW_SLACK = 6;
 
 export const meldWidth = (cards: number, cardWidth: number) =>
   cardWidth + (cards - 1) * cardWidth * MELD_VISIBLE;
@@ -13,9 +15,10 @@ export const meldWidth = (cards: number, cardWidth: number) =>
 export function rowsNeeded(meldLengths: readonly number[], cardWidth: number, width: number): number {
   let rows = meldLengths.length > 0 ? 1 : 0;
   let used = 0;
+  const room = width - ROW_SLACK;
   for (const len of meldLengths) {
     const w = meldWidth(len, cardWidth);
-    if (used > 0 && used + COL_GAP + w > width) {
+    if (used > 0 && used + COL_GAP + w > room) {
       rows++;
       used = w;
     } else {
