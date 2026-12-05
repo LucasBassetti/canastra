@@ -1,0 +1,143 @@
+import { type Card, cardPoints, SUITS, type Suit } from "../engine/cards";
+import { arrangeMeld, isDirty, type Meld } from "../engine/melds";
+
+export const isWildCard = (card: Card): boolean => card.rank === "JOKER" || card.rank === "2";
+
+const POSITION: Record<string, number> = {
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7,
+  "8": 8,
+  "9": 9,
+  "10": 10,
+  J: 11,
+  Q: 12,
+  K: 13,
+};
+
+/** Positions a natural card can take in a run of its suit. */
+export function positionsOf(card: Card): number[] {
+  if (card.rank === "JOKER") return [];
+  if (card.rank === "A") return [1, 14];
+  return [POSITION[card.rank] as number];
+}
+
+const sum = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c), 0);
+
+/**
+ * Longest clean runs available in a hand, per suit. Each card is used at most once.
+ * Returns card groups that `arrangeMeld` accepts as clean.
+ */
+export function findCleanRuns(hand: readonly Card[]): Card[][] {
+  const runs: Card[][] = [];
+  for (const suit of SUITS) {
+    runs.push(
+      ...cleanRunsForSuit(
+        hand.filter((c) => c.suit === suit && c.rank !== "JOKER"),
+        suit,
+      ),
+    );
+  }
+  return runs;
+}
+
+function cleanRunsForSuit(cards: Card[], _suit: Suit): Card[][] {
+  const aces = cards.filter((c) => c.rank === "A");
+  const others = cards.filter((c) => c.rank !== "A");
+  let best: Card[][] = [];
+  let bestCount = -1;
+
+  // Try every way of placing up to two aces at the low/high end.
+  const modes: Array<Array<1 | 14>> =
+    aces.length === 0 ? [[]] : aces.length === 1 ? [[1], [14]] : [[1, 14], [1], [14]];
+  for (const mode of modes) {
+    const byPosition = new Map<number, Card>();
+    for (const card of others) {
+      const [p] = positionsOf(card);
+      if (p !== undefined && !byPosition.has(p)) byPosition.set(p, card);
+    }
+    mode.forEach((p, i) => {
+      const ace = aces[i];
+      if (ace) byPosition.set(p, ace);
+    });
+
+    const runs: Card[][] = [];
+    let current: Card[] = [];
+    for (let p = 1; p <= 15; p++) {
+      const card = byPosition.get(p);
+      if (card) current.push(card);
+      else {
+        if (current.length >= 3) runs.push(current);
+        current = [];
+      }
+    }
+    const valid = runs.filter((r) => {
+      const m = arrangeMeld(r);
+      return m !== null && !isDirty(m);
+    });
+    const count = valid.reduce((n, r) => n + r.length, 0);
+    if (count > bestCount) {
+      best = valid;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * Best dirty run that one wild unlocks from the remaining naturals of a suit
+ * (two naturals plus the wild, or two segments joined across a one-card gap).
+ */
+export function findDirtyRun(naturals: readonly Card[], wild: Card): Card[] | null {
+  let best: Card[] | null = null;
+  for (const suit of SUITS) {
+    const suited = naturals.filter((c) => c.suit === suit && !isWildCard(c));
+    if (suited.length < 2) continue;
+    // Brute force over contiguous windows of the sorted unique positions.
+    const unique = new Map<number, Card>();
+    for (const c of suited) for (const p of positionsOf(c)) if (!unique.has(p)) unique.set(p, c);
+    const positions = [...unique.keys()].sort((a, b) => a - b);
+    for (let i = 0; i < positions.length; i++) {
+      for (let j = i + 1; j < positions.length; j++) {
+        const window = positions.slice(i, j + 1);
+        const cards = [...new Set(window.map((p) => unique.get(p) as Card))];
+        if (cards.length !== window.length) continue; // same ace used twice
+        const candidate = [...cards, wild];
+        const m = arrangeMeld(candidate);
+        if (
+          m &&
+          (!best ||
+            candidate.length > best.length ||
+            (candidate.length === best.length && sum(candidate) > sum(best)))
+        ) {
+          best = candidate;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** Natural hand cards that extend a meld without adding a wild to it. */
+export function naturalExtensions(meld: Meld, hand: readonly Card[]): Card[] {
+  const added: Card[] = [];
+  const wasDirty = isDirty(meld);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const card of hand) {
+      if (card.rank === "JOKER" || added.includes(card)) continue;
+      if (card.suit !== meld.suit) continue;
+      const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), ...added, card]);
+      if (!arrangement) continue;
+      const wilds = arrangement.slots.filter((s) => s.isWild).length;
+      if (wilds > (wasDirty ? 1 : 0)) continue;
+      added.push(card);
+      changed = true;
+    }
+  }
+  return added;
+}

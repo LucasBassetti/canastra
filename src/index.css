@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-felt-950: #06281c;
+  --color-felt-900: #0a3a28;
+  --color-felt-800: #0e4d35;
+  --color-felt-700: #136343;
+  --color-felt-line: #2a7a58;
+
+  --color-us: #3b82f6;
+  --color-us-strong: #1d4ed8;
+  --color-them: #ef4444;
+  --color-them-strong: #b91c1c;
+  --color-turn: #facc15;
+
+  --color-card-face: #fffdf7;
+  --color-selected: #dbe8ff;
+  --color-card-edge: #d6d0c2;
+  --color-ink-black: #16181d;
+  --color-ink-red: #c8102e;
+  --color-ink-joker: #6d28d9;
+
+  --color-back-a: #7a1f2b;
+  --color-back-b: #94283a;
+
+  --color-ribbon-clean: #f5c542;
+  --color-ribbon-dirty: #e4e1d8;
+}
+
+@layer base {
+  html {
+    font-size: 18px;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-felt-950);
+    color: #f6f3ea;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-turn);
+    outline-offset: 2px;
+  }
+}
