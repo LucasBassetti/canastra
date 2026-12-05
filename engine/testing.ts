@@ -10,7 +10,7 @@ export function cardsOf(codes: string, used: Set<string> = new Set()): Card[] {
     .split(/\s+/)
     .map((code) => {
       if (code === "JK") {
-        for (let i = 1; i <= 4; i++) {
+        for (let i = 1; i <= 2; i++) {
           if (!used.has(`JK${i}`)) {
             used.add(`JK${i}`);
             return cardFromId(`JK${i}`);

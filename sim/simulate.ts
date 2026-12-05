@@ -1,3 +1,4 @@
+import { createDeck } from "../engine/cards";
 import { applyAction, createGame } from "../engine/game";
 import type { Action, GameState, Seat, TeamId } from "../engine/types";
 import { type PlayerView, projectView } from "../engine/view";
@@ -14,6 +15,8 @@ export type GameResult = {
 
 const MAX_ACTIONS = 20_000;
 
+const DECK_SIZE = createDeck().length;
+
 /** Every card is somewhere exactly once. Throws when an invariant breaks. */
 export function assertCardsConserved(state: GameState) {
   const { round } = state;
@@ -24,7 +27,7 @@ export function assertCardsConserved(state: GameState) {
     ...round.melds.A.flatMap((m) => m.slots.map((s) => s.card)),
     ...round.melds.B.flatMap((m) => m.slots.map((s) => s.card)),
   ].map((c) => c.id);
-  if (ids.length !== 108 || new Set(ids).size !== 108) {
+  if (ids.length !== DECK_SIZE || new Set(ids).size !== DECK_SIZE) {
     throw new Error(`Card conservation broken: ${ids.length} cards, ${new Set(ids).size} unique`);
   }
 }

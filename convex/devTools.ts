@@ -44,7 +44,7 @@ export const crowdTable = internalMutation({
     } as GameState["round"]["melds"];
     const hand = take(myHand);
 
-    // Everything not placed yet goes to the pile, the other hands and the stock (108 cards total).
+    // Everything not placed yet goes to the pile, the other hands and the stock (the whole deck).
     const rest = createDeck().filter((c) => !used.has(c.id));
     const pile = rest.splice(0, 4);
     const hands = state.round.hands.map((_, s) =>

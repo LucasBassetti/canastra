@@ -14,12 +14,12 @@ const crowded = params.has("cheia");
 
 const openedTable = setupGame({
   hands: {
-    0: "S3 S4 S7 H7 H8 HJ HK CA C7 C9 CJ D8 D10 D2 JK",
+    0: "S3 S4 S7 H7 H8 HJ HK CA C7 C9 CJ D8 D10 D2 C8",
     1: "C2 C3 C4 C5 C6",
     2: "S5 S6 S7 S8 S9 S10 SJ SQ SK",
     3: "D3 D4 D5 D6 D7 D9 DJ DQ DK S2",
   },
-  stock: "C8 C10 CQ CK H9 HA H4 D5",
+  stock: "C10 CQ CK H9 HA H4 D5",
   pile: "D9 C3",
   melds: {
     A: ["H2 H3 H4 H5 H6 H7 H8", "C4 C5 C6 C7"],
