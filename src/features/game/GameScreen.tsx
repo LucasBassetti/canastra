@@ -1,0 +1,119 @@
+import { useMutation, useQuery } from "convex/react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { Action } from "../../../engine/types";
+import type { PlayerView } from "../../../engine/view";
+import { t } from "../../i18n/pt-BR";
+import { errorMessage } from "../../lib/errors";
+import { getToken } from "../../lib/session";
+import { alertYourTurn } from "../../lib/turnAlert";
+import { useHeartbeat } from "../../lib/useHeartbeat";
+import { useWakeLock } from "../../lib/useWakeLock";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { Screen } from "../../ui/Screen";
+import { TableScreen } from "../table/TableScreen";
+import type { SeatMeta } from "../table/types";
+import { useTurnController } from "../table/useTurnController";
+import { describeEvent } from "./eventText";
+import { RoundSummaryDialog } from "./RoundSummaryDialog";
+
+export function GameScreen() {
+  const { gameId } = useParams();
+  const id = gameId as Id<"games">;
+  const data = useQuery(api.games.view, { token: getToken(), gameId: id });
+  useHeartbeat(id);
+  useWakeLock();
+
+  if (data === undefined) {
+    return (
+      <Screen>
+        <p role="status" className="m-auto text-[20px]">
+          {t.loading}
+        </p>
+      </Screen>
+    );
+  }
+  return <GameTable gameId={id} view={data.view as PlayerView} seats={data.seats} />;
+}
+
+function GameTable({ gameId, view, seats }: { gameId: Id<"games">; view: PlayerView; seats: SeatMeta[] }) {
+  const navigate = useNavigate();
+  const act = useMutation(api.games.act);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const send = async (action: Action): Promise<string | null> => {
+    try {
+      await act({ token: getToken(), gameId, expectedVersion: view.version, action });
+      return null;
+    } catch (err) {
+      return errorMessage(err);
+    }
+  };
+  const controller = useTurnController(view, send);
+
+  const wasMyTurn = useRef(controller.isMyTurn);
+  useEffect(() => {
+    if (controller.isMyTurn && !wasMyTurn.current) alertYourTurn();
+    wasMyTurn.current = controller.isMyTurn;
+  }, [controller.isMyTurn]);
+
+  const summary = view.history.at(-1);
+  const showSummary = view.status !== "playing" && summary !== undefined;
+
+  return (
+    <>
+      <TableScreen
+        view={view}
+        seats={seats}
+        controller={controller}
+        lastEvent={describeEvent(view.log.at(-1), seats, view.seat)}
+        onMenu={() => setMenuOpen(true)}
+      />
+
+      {showSummary && (
+        <RoundSummaryDialog
+          summary={summary}
+          myTeam={view.team}
+          mySeat={view.seat}
+          seats={seats}
+          gameOver={view.status === "gameOver" && view.winner ? { winner: view.winner } : null}
+          onNext={() => void send({ type: "startNextRound" })}
+          onHome={() => navigate("/")}
+        />
+      )}
+
+      <Dialog
+        open={controller.confirmGoOut.open}
+        onClose={controller.confirmGoOut.cancel}
+        labelledBy="go-out-title"
+      >
+        <h2 id="go-out-title" className="text-center text-[24px] font-extrabold">
+          {t.hints.confirmGoOut}
+        </h2>
+        <div className="mt-5 flex flex-col gap-2">
+          <Button onClick={controller.confirmGoOut.confirm}>{t.actions.goOut}</Button>
+          <Button variant="secondary" onClick={controller.confirmGoOut.cancel}>
+            {t.actions.cancel}
+          </Button>
+        </div>
+      </Dialog>
+
+      <Dialog open={menuOpen} onClose={() => setMenuOpen(false)} labelledBy="menu-title">
+        <h2 id="menu-title" className="text-center text-[24px] font-extrabold">
+          {t.table.round(view.roundNumber)}
+        </h2>
+        <div className="mt-5 flex flex-col gap-2">
+          <Button variant="secondary" onClick={() => setMenuOpen(false)}>
+            {t.table.closeMenu}
+          </Button>
+          <Button variant="ghost" onClick={() => navigate("/")}>
+            {t.table.leaveGame}
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  );
+}
