@@ -115,3 +115,83 @@ for (const vp of [
     await page.screenshot({ path: `.context/screenshots/crowded-${vp.name}.png` });
   });
 }
+
+test("both teams get similar card sizes when one side has many more melds", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 402, height: 745 }, deviceScaleFactor: 3 });
+  await page.goto("/dev/mesa?desigual");
+  const readWidths = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("section[aria-labelledby^='team-']")].map((s) =>
+        Number.parseFloat(getComputedStyle(s).getPropertyValue("--meld-card-w")),
+      ),
+    );
+  // Wait until both panels have measured themselves.
+  await expect.poll(async () => (await readWidths()).filter((w) => w > 0).length).toBe(2);
+  await page.waitForTimeout(200);
+  const [them, us] = (await readWidths()) as [number, number];
+  expect(us).toBeGreaterThanOrEqual(them * 0.9);
+  await page.screenshot({ path: ".context/screenshots/lopsided-402x745.png" });
+});
+
+async function dragTo(
+  page: import("@playwright/test").Page,
+  from: import("@playwright/test").Locator,
+  to: import("@playwright/test").Locator,
+) {
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2, a.y - 10, { steps: 4 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 20 });
+  await page.mouse.up();
+}
+
+test("dragging a hand card onto one of our melds adds it there", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const ours = page.locator("section[aria-labelledby='team-us']");
+  const clubs = ours.locator("[aria-label*='jogo limpo de paus, 4 cartas']");
+  await expect(clubs).toBeVisible();
+  await dragTo(page, page.getByRole("button", { name: /^8 de paus/ }), clubs);
+  await expect(ours.locator("[aria-label*='jogo limpo de paus, 5 cartas']")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Desfazer" })).toBeVisible();
+});
+
+test("dragging a hand card onto the pile discards it", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  await dragTo(
+    page,
+    page.getByRole("button", { name: /^Rei de copas/ }),
+    page.getByRole("button", { name: /Pegar o lixo|Descartar/ }),
+  );
+  // The fixture's send() is a no-op, so the discard just has to be accepted without an error.
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a team panel doesn't grow past what its melds need", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 3 });
+  await page.goto("/dev/mesa?abrir"); // their side has one meld, ours none: lots of spare height
+  const them = page.locator("section[aria-labelledby='team-them']");
+  await expect(them).toBeVisible();
+  const box = (await them.boundingBox())!;
+  // One row of full-size melds plus the header fits well under 200px.
+  expect(box.height).toBeLessThan(200);
+  await page.screenshot({ path: ".context/screenshots/spare-height-402.png" });
+});
+
+test("the stock calls for attention when it's time to draw", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  await page.goto("/dev/mesa?cheia"); // draw phase
+  const stock = page.getByRole("button", { name: /Comprar do monte/ });
+  await expect(stock.locator(".draw-cue")).toBeVisible();
+  await expect(stock.getByText("Comprar", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: ".context/screenshots/draw-cue-390.png",
+    clip: { x: 0, y: 300, width: 390, height: 260 },
+  });
+
+  await page.goto("/dev/mesa"); // play phase: no cue
+  await expect(page.locator(".draw-cue")).toHaveCount(0);
+});

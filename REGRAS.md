@@ -76,6 +76,8 @@ O valor é o mesmo pra cartas na mesa (soma) e na mão (desconta).
   - Ex.: `5♦ 6♦ 🃏 8♦ 9♦` (Joker no lugar do 7♦). Quem tem o 7♦ coloca ele no meio, e o Joker vai pra ponta: `🃏 5♦ 6♦ 7♦ 8♦ 9♦` (Joker como 4♦) ou `5♦ 6♦ 7♦ 8♦ 9♦ 🃏` (Joker como 10♦).
 - O coringa **nunca volta pra mão** e nunca passa pra outro jogo.
 - O jogo continua sujo depois de mover o coringa. Exceção: se o coringa for um 2 e for parar na posição natural dele, no mesmo naipe, ele deixa de ser coringa e o jogo vira limpo (seção 3.2). Ex.: `3♥ 2♥ 5♥` (2♥ no lugar do 4♥) + 4♥ → `2♥ 3♥ 4♥ 5♥`, limpo.
+- Um 2 do mesmo naipe usado como coringa fica na ponta de baixo do jogo quando dá, perto do lugar natural dele. Ex.: `4♥ 5♥ 6♥` + 2♥ fica `2♥ 4♥ 5♥ 6♥` (2♥ no lugar do 3♥). Quando o 3♥ entrar, o 2♥ volta pro lugar natural e o jogo fica limpo. O Joker e o 2 de outro naipe vão pra ponta de cima.
+- **Canastra suja não vira limpa.** Depois que um jogo sujo chega a 7 cartas ou mais (canastra suja), ele continua sujo para sempre, mesmo que o coringa seja um 2 do naipe e a carta natural entre no jogo. O 2 continua valendo como coringa e vai pra uma das pontas.
 
 Exemplos:
 
@@ -152,7 +154,7 @@ Definições usadas abaixo:
 **Dupla que bateu**:
 
 ```
-pontos = mesa + 100 (bônus de bater) − mão do parceiro
+pontos = mesa + 250 (bônus de bater) − mão do parceiro
 ```
 
 **Dupla adversária**:
@@ -172,7 +174,7 @@ Quem compra a última carta do monte joga a vez normal (pode baixar e descarta).
 
 Dupla A bate. Na mesa ela tem uma canastra limpa de 7 cartas (60 pts de cartas + 500) e um jogo de 4 cartas (30 pts). O parceiro de quem bateu ficou com 3 cartas na mão (25 pts).
 
-`A = 60 + 500 + 30 + 100 − 25 = 665`
+`A = 60 + 500 + 30 + 250 − 25 = 815`
 
 Dupla B tem uma canastra suja (70 + 250) e nenhuma limpa → `B = −250`.
 

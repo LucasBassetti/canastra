@@ -43,9 +43,14 @@ type Choice = { card: Card; options: Array<{ position: number | null }> };
  * Finds the best valid run for a set of cards (REGRAS.md §4), or null.
  * A run is same-suit, contiguous, ≥3 cards, ≤1 wild, ≥2 naturals, no wrap-around.
  * A 2 in its natural slot of the run's suit is not a wild. Clean arrangements win;
- * otherwise a lone wild that fills no gap goes on the high end when possible.
+ * otherwise a lone wild that fills no gap goes on the high end when possible, except a 2 of
+ * the run's suit, which goes on the low end (it can turn natural there later).
+ * With `keepDirty`, only arrangements that keep a wild are accepted (used for dirty canastas).
  */
-export function arrangeMeld(cards: readonly Card[]): Arrangement | null {
+export function arrangeMeld(
+  cards: readonly Card[],
+  options: { keepDirty?: boolean } = {},
+): Arrangement | null {
   if (cards.length < MIN_MELD_LENGTH || cards.length > MAX_POSITION) return null;
 
   const fixedNaturals = cards.filter((c) => c.rank !== "JOKER" && c.rank !== "2");
@@ -75,7 +80,8 @@ export function arrangeMeld(cards: readonly Card[]): Arrangement | null {
   const assign = (index: number, picked: Array<number | null>) => {
     if (index === choices.length) {
       const result = evaluate(choices, picked, suit);
-      if (result && result.wilds < bestWilds) {
+      // A dirty canasta stays dirty: its 2 can't turn natural again (REGRAS §4.2).
+      if (result && result.wilds < bestWilds && !(options.keepDirty && result.wilds === 0)) {
         best = result.arrangement;
         bestWilds = result.wilds;
       }
@@ -122,12 +128,15 @@ function evaluate(
     if (gaps === 1) {
       position = min;
       while (slots.some((s) => s.position === position)) position++;
-    } else if (max < MAX_POSITION) {
-      position = max + 1;
-    } else if (min > 1) {
-      position = min - 1;
     } else {
-      return null;
+      // A 2 of the run's own suit sits on the low end when it can: the card that fills that
+      // slot later lets the 2 drop back to its natural place and clean the meld.
+      const sameSuitTwo = wild.rank === "2" && wild.suit === suit;
+      const ends = sameSuitTwo ? [min - 1, max + 1] : [max + 1, min - 1];
+      // Slot 2 would make a same-suit 2 natural, so it can't hold it as a wild.
+      const end = ends.find((p) => p >= 1 && p <= MAX_POSITION && !(sameSuitTwo && p === 2));
+      if (end === undefined) return null;
+      position = end;
     }
     slots.push({ card: wild, position, isWild: true });
     slots.sort((a, b) => a.position - b.position);

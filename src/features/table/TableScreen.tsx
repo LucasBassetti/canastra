@@ -1,13 +1,17 @@
+import { arrayMove } from "@dnd-kit/sortable";
 import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import type { Card, CardId } from "../../../engine/cards";
 import { isDirty, type Meld } from "../../../engine/melds";
 import { otherTeam, type Seat } from "../../../engine/types";
 import type { PlayerView } from "../../../engine/view";
 import { t } from "../../i18n/pt-BR";
 import { CardChip } from "../../ui/CardChip";
+import { PlayingCard } from "../../ui/PlayingCard";
 import { CenterStrip, type StatusAction } from "./CenterStrip";
 import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
+import { TableDnd } from "./TableDnd";
 import { TeamPanel } from "./TeamPanel";
 import type { MeldViewModel, SeatMeta, SeatViewModel, TableDraft } from "./types";
 import { useHandOrder } from "./useHandOrder";
@@ -57,6 +61,12 @@ export function TableScreen({
   const us = [((view.seat + 2) % 4) as Seat, view.seat].map(seatModel);
 
   const hand = useHandOrder(c.hand, view.roundNumber);
+  // Cards can be dropped on our melds while laying down (or building a take), and on the pile to discard.
+  const canDrop = c.isMyTurn && !c.busy && (view.turn.phase === "play" || c.taking);
+  const dragGroup = (id: CardId) =>
+    c.selectedIds.has(id) && c.selectedIds.size > 1
+      ? hand.cards.filter((card) => c.selectedIds.has(card.id)).map((card) => card.id)
+      : [id];
   // Melds already on the table when it opens shouldn't animate; anything laid later does.
   const onScreen = useRef(false);
   useEffect(() => {
@@ -108,92 +118,123 @@ export function TableScreen({
   }
 
   return (
-    <main
-      className="mx-auto flex h-dvh max-w-[520px] flex-col overflow-hidden pt-[max(4px,env(safe-area-inset-top))] pb-[max(6px,env(safe-area-inset-bottom))]"
-      style={{
-        background:
-          "radial-gradient(ellipse at 50% 45%, var(--color-felt-700) 0%, var(--color-felt-800) 45%, var(--color-felt-900) 100%)",
+    <TableDnd
+      dragGroup={dragGroup}
+      renderOverlay={(ids) => <DraggedCards cards={hand.cards.filter((card) => ids.includes(card.id))} />}
+      onReorder={(activeId, overId) => {
+        const ids = hand.cards.map((card) => card.id);
+        if (ids.includes(overId)) hand.reorder(arrayMove(ids, ids.indexOf(activeId), ids.indexOf(overId)));
       }}
+      onDropOnMeld={(meldId, ids) => {
+        if (canDrop) c.addCardsToMeld(meldId, ids);
+      }}
+      onDropOnPile={(id) => c.discardCard(id)}
+      onDropOnNewMeld={(ids) => c.layDownCards(ids)}
     >
-      <h1 className="sr-only">{t.appName}</h1>
-
-      <TeamPanel
-        animateNew={onScreen.current}
-        side="them"
-        score={view.scores[otherTeam(view.team)]}
-        members={them}
-        melds={
-          draft?.team === otherTeam(view.team)
-            ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
-            : toMeldModels(view.melds[otherTeam(view.team)])
-        }
-      />
-
-      <CenterStrip
-        stockCount={view.stockCount}
-        discardPile={view.discardPile}
-        locked={view.discardPileLocked}
-        taking={c.taking}
-        isMyTurn={c.isMyTurn}
-        waitingFor={t.table.waitingFor(activeName)}
-        detail={detail}
-        hint={c.isMyTurn && c.hint ? c.hint : null}
-        error={c.error}
-        actions={actions}
-        stock={{ enabled: c.can.draw, onPress: c.draw, label: t.table.stockButton(view.stockCount) }}
-        pile={
-          c.can.discard && selectedCard
-            ? {
-                enabled: true,
-                onPress: c.discardSelected,
-                label: t.table.discardButton(t.cardName(selectedCard.rank, selectedCard.suit)),
-              }
-            : {
-                enabled: c.can.takePile,
-                onPress: c.startTakePile,
-                label: t.table.takePileButton(view.discardPile.length),
-              }
-        }
-      />
-
-      <TeamPanel
-        animateNew={onScreen.current}
-        side="us"
-        score={view.scores[view.team]}
-        members={us}
-        melds={
-          draft?.team === view.team
-            ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
-            : toMeldModels(c.ourMelds, c.stagedMeldIds)
-        }
-        // Taps add selected cards, or take back a meld staged this turn.
-        onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
-        extendable={c.can.extend}
-        onNewMeld={c.can.layDown ? c.layDownSelected : undefined}
-      />
-
-      <div
-        className={`mx-1.5 rounded-2xl border-2 pb-1 ${c.isMyTurn ? "border-turn bg-turn/8" : "border-transparent"}`}
+      <main
+        className="mx-auto flex h-dvh max-w-[520px] flex-col justify-between overflow-hidden pt-[max(4px,env(safe-area-inset-top))] pb-[max(6px,env(safe-area-inset-bottom))] [--hand-card-w:min(66px,calc((100vw-40px)/5.9))]"
+        style={{
+          background:
+            "radial-gradient(ellipse at 50% 45%, var(--color-felt-700) 0%, var(--color-felt-800) 45%, var(--color-felt-900) 100%)",
+        }}
       >
-        <HandGroupsBar
-          groups={groups}
-          openingNeed={view.opened[view.team] ? null : view.openingMinimum[view.team]}
-          onSelectGroup={c.selectCards}
-          onOrganize={hand.organize}
-          onMenu={onMenu}
-          canSelect={c.isMyTurn}
+        <h1 className="sr-only">{t.appName}</h1>
+
+        <TeamPanel
+          animateNew={onScreen.current}
+          side="them"
+          score={view.scores[otherTeam(view.team)]}
+          members={them}
+          melds={
+            draft?.team === otherTeam(view.team)
+              ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
+              : toMeldModels(view.melds[otherTeam(view.team)])
+          }
         />
-        <HandView
-          cards={hand.cards}
-          groups={groups}
-          selectedIds={c.selectedIds}
-          onToggle={c.toggleCard}
-          onReorder={hand.reorder}
-          pileCardId={c.pileCardId}
-          newCardId={c.drawnCardId}
-          disabled={!c.isMyTurn}
+
+        <CenterStrip
+          stockCount={view.stockCount}
+          discardPile={view.discardPile}
+          locked={view.discardPileLocked}
+          taking={c.taking}
+          isMyTurn={c.isMyTurn}
+          pileDroppable={c.isMyTurn && !c.busy && view.turn.phase === "play" && !c.taking}
+          waitingFor={t.table.waitingFor(activeName)}
+          detail={detail}
+          hint={c.isMyTurn && c.hint ? c.hint : null}
+          error={c.error}
+          actions={actions}
+          stock={{ enabled: c.can.draw, onPress: c.draw, label: t.table.stockButton(view.stockCount) }}
+          pile={
+            c.can.discard && selectedCard
+              ? {
+                  enabled: true,
+                  onPress: c.discardSelected,
+                  label: t.table.discardButton(t.cardName(selectedCard.rank, selectedCard.suit)),
+                }
+              : {
+                  enabled: c.can.takePile,
+                  onPress: c.startTakePile,
+                  label: t.table.takePileButton(view.discardPile.length),
+                }
+          }
         />
-      </div>
-    </main>
+
+        <TeamPanel
+          animateNew={onScreen.current}
+          side="us"
+          score={view.scores[view.team]}
+          members={us}
+          melds={
+            draft?.team === view.team
+              ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
+              : toMeldModels(c.ourMelds, c.stagedMeldIds)
+          }
+          // Taps add selected cards, or take back a meld staged this turn.
+          onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
+          extendable={c.can.extend}
+          droppable={canDrop}
+          onNewMeld={c.can.layDown ? c.layDownSelected : undefined}
+        />
+
+        <div
+          className={`mx-1.5 rounded-2xl border-2 pb-1 ${c.isMyTurn ? "border-turn bg-turn/8" : "border-transparent"}`}
+        >
+          <HandGroupsBar
+            groups={groups}
+            openingNeed={view.opened[view.team] ? null : view.openingMinimum[view.team]}
+            onSelectGroup={c.selectCards}
+            onOrganize={hand.organize}
+            onMenu={onMenu}
+            canSelect={c.isMyTurn}
+          />
+          <HandView
+            cards={hand.cards}
+            groups={groups}
+            selectedIds={c.selectedIds}
+            onToggle={c.toggleCard}
+            pileCardId={c.pileCardId}
+            newCardId={c.drawnCardId}
+            disabled={!c.isMyTurn}
+          />
+        </div>
+      </main>
+    </TableDnd>
+  );
+}
+
+/** What follows the finger while dragging: the card, with a count when a group moves. */
+function DraggedCards({ cards }: { cards: Card[] }) {
+  const [first] = cards;
+  if (!first) return null;
+  return (
+    <div className="relative rotate-[-4deg] drop-shadow-[0_12px_18px_rgb(0_0_0/0.45)] [--hand-card-w:min(66px,calc((100vw-40px)/5.9))]">
+      <PlayingCard card={first} size="hand" selected />
+      {cards.length > 1 && (
+        <span className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full bg-turn text-[15px] font-extrabold text-ink-black">
+          {cards.length}
+        </span>
+      )}
+    </div>
   );
 }

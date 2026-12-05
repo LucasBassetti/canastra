@@ -11,6 +11,8 @@ const params = new URLSearchParams(window.location.search);
 const notOpened = params.has("abrir");
 // /dev/mesa?cheia: six melds per side and a 22-card hand.
 const crowded = params.has("cheia");
+// /dev/mesa?desigual: many melds for them, only two for us.
+const lopsided = params.has("desigual");
 
 const openedTable = setupGame({
   hands: {
@@ -43,11 +45,11 @@ const notOpenedTable = setupGame({
   phase: "play",
   scores: { A: 0, B: 250 },
 });
-function buildCrowdedTable() {
+function buildCrowdedTable(ourMelds: string[] = CROWDED_TABLE.ourMelds) {
   const state = setupGame({
     hands: { 0: CROWDED_TABLE.myHand },
     stock: "",
-    melds: { A: CROWDED_TABLE.ourMelds, B: CROWDED_TABLE.theirMelds },
+    melds: { A: ourMelds, B: CROWDED_TABLE.theirMelds },
     turnSeat: 0,
     phase: "draw",
     scores: { A: 4100, B: 2635 },
@@ -67,7 +69,13 @@ function buildCrowdedTable() {
   round.stock = rest;
   return state;
 }
-const state = crowded ? buildCrowdedTable() : notOpened ? notOpenedTable : openedTable;
+const state = lopsided
+  ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
+  : crowded
+    ? buildCrowdedTable()
+    : notOpened
+      ? notOpenedTable
+      : openedTable;
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },

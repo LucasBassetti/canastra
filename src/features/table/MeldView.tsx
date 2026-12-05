@@ -1,5 +1,6 @@
 import { t } from "../../i18n/pt-BR";
 import { PlayingCard } from "../../ui/PlayingCard";
+import { dropIdForMeld, useDropTarget } from "./TableDnd";
 import type { MeldViewModel } from "./types";
 import { useNewIds } from "./useNewIds";
 
@@ -13,9 +14,25 @@ type MeldViewProps = {
   animateOnMount?: boolean;
   /** White outline marking the meld as a place to add the selected cards. */
   outlined?: boolean;
+  /** Accepts cards dragged from the hand. */
+  droppable?: boolean;
 };
 
-export function MeldView({ meld, onPress, animateOnMount = false, outlined = false }: MeldViewProps) {
+export function MeldView({
+  meld,
+  onPress,
+  animateOnMount = false,
+  outlined = false,
+  droppable = false,
+}: MeldViewProps) {
+  const drop = useDropTarget(dropIdForMeld(meld.id), droppable);
+  // While a card is being dragged, every meld it can land on is outlined; the one under the
+  // finger gets the strong yellow ring.
+  const dropRing = drop.isOver
+    ? "outline-[3px] outline-turn outline-solid scale-[1.04]"
+    : drop.dragging
+      ? "outline-2 outline-white/70 outline-dashed"
+      : "";
   const freshIds = useNewIds(
     meld.cards.map((c) => c.id),
     animateOnMount,
@@ -52,10 +69,18 @@ export function MeldView({ meld, onPress, animateOnMount = false, outlined = fal
   if (onPress) {
     return (
       <button
+        ref={drop.setNodeRef}
         type="button"
         onClick={onPress}
         aria-label={label}
-        className={`relative rounded-[6px] outline-offset-2 ${meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : outlined ? "outline-2 outline-white/80 outline-solid" : ""}`}
+        className={`relative rounded-[6px] outline-offset-2 transition-[scale] duration-100 ${
+          dropRing ||
+          (meld.isStaged
+            ? "outline-[3px] outline-turn outline-dashed"
+            : outlined
+              ? "outline-2 outline-white/80 outline-solid"
+              : "")
+        }`}
       >
         {content}
       </button>
@@ -63,10 +88,13 @@ export function MeldView({ meld, onPress, animateOnMount = false, outlined = fal
   }
   return (
     <div
+      ref={drop.setNodeRef}
       role="img"
       aria-label={label}
       // Someone else's meld still being laid down: dashed, like our own staged melds.
-      className={`relative rounded-[6px] outline-offset-2 ${meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : ""}`}
+      className={`relative rounded-[6px] outline-offset-2 transition-[scale] duration-100 ${
+        dropRing || (meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : "")
+      }`}
     >
       {content}
     </div>

@@ -19,3 +19,13 @@ describe("fitMeldCardWidth", () => {
     expect(fitMeldCardWidth([14, 14, 14, 14, 14, 14], 300, 40)).toBe(MELD_CARD_MIN);
   });
 });
+
+describe("meldsHeight", () => {
+  it("grows with the rows the melds need", async () => {
+    const { meldsHeight } = await import("./fitMelds");
+    const one = meldsHeight([4, 3], 46, 370);
+    const three = meldsHeight([4, 7, 4, 11, 7, 3], 46, 370);
+    expect(three).toBeGreaterThan(one * 2.5);
+    expect(meldsHeight([], 46, 370)).toBe(0);
+  });
+});

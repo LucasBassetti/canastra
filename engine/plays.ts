@@ -1,5 +1,5 @@
 import { type Card, type CardId, cardPoints } from "./cards";
-import { arrangeMeld, isDirty, type Meld, meldCards } from "./melds";
+import { arrangeMeld, isCanasta, isDirty, type Meld, meldCards } from "./melds";
 import { hasCleanCanasta } from "./scoring";
 import type { Play, RuleError } from "./types";
 
@@ -57,7 +57,9 @@ export function resolvePlays(ctx: PlayContext, plays: readonly Play[]): Outcome<
       const index = melds.findIndex((m) => m.id === play.meldId);
       const meld = melds[index];
       if (!meld) return fail({ code: "MELD_NOT_FOUND", meldId: play.meldId });
-      const arrangement = arrangeMeld([...meldCards(meld), ...cards]);
+      const arrangement = arrangeMeld([...meldCards(meld), ...cards], {
+        keepDirty: isCanasta(meld) && isDirty(meld),
+      });
       if (!arrangement) return fail({ code: "INVALID_MELD", cardIds: [...play.cardIds] });
       melds[index] = { id: meld.id, ...arrangement };
       resolved.push({ type: "extended", meldId: meld.id, cards });

@@ -1,8 +1,9 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n/pt-BR";
-import { fitMeldCardWidth, MELD_CARD_MAX } from "./fitMelds";
+import { fitMeldCardWidth, MELD_CARD_MAX, meldsHeight } from "./fitMelds";
 import { MeldView } from "./MeldView";
 import { MemberChip } from "./MemberChip";
+import { DROP_NEW_MELD, useDropTarget } from "./TableDnd";
 import type { MeldViewModel, SeatViewModel, TeamSide } from "./types";
 
 type TeamPanelProps = {
@@ -18,6 +19,8 @@ type TeamPanelProps = {
   extendable?: boolean;
   /** Shown when 3+ cards are selected: a dashed slot that lays them down as a new meld. */
   onNewMeld?: () => void;
+  /** Melds (and the new-meld slot) accept cards dragged from the hand. */
+  droppable?: boolean;
 };
 
 const SIDE_STYLES: Record<TeamSide, { panel: string; title: string }> = {
@@ -35,7 +38,9 @@ export function TeamPanel({
   animateNew,
   extendable = false,
   onNewMeld,
+  droppable = false,
 }: TeamPanelProps) {
+  const slotDrop = useDropTarget(DROP_NEW_MELD, droppable && onNewMeld !== undefined);
   const styles = SIDE_STYLES[side];
   const title = side === "us" ? t.table.us : t.table.them;
   const headingId = `team-${side}`;
@@ -65,12 +70,27 @@ export function TeamPanel({
   }, [showSlot]);
   const cardWidth = box.width > 0 ? fitMeldCardWidth(lengths, box.width, box.height) : MELD_CARD_MAX;
   // Taller share for the side with more cards on the table; an empty side keeps just its header.
-  const weight = 1 + lengths.reduce((sum, n) => sum + n, 0);
+  // Share of the height = what this panel needs at full card size (header + its rows of melds).
+  // Both panels use the same rule, so when space is short they shrink by the same proportion
+  // and end up with similar card sizes instead of one side getting tiny cards.
+  const HEADER_ROOM = 56;
+  const EMPTY_ROOM = 28;
+  const weight =
+    HEADER_ROOM +
+    (lengths.length === 0 ? EMPTY_ROOM : meldsHeight(lengths, MELD_CARD_MAX, box.width || 340) + 8);
 
   return (
     <section
       aria-labelledby={headingId}
-      style={{ flex: `${weight} 1 0px`, "--meld-card-w": `${cardWidth}px` } as CSSProperties}
+      // Never taller than it needs at full card size (+ a little slack for borders): spare
+      // height goes to the gaps between the table's sections instead of empty panel space.
+      style={
+        {
+          flex: `${weight} 1 0px`,
+          maxHeight: `${weight + 12}px`,
+          "--meld-card-w": `${cardWidth}px`,
+        } as CSSProperties
+      }
       className={`mx-1.5 my-1 flex min-h-[84px] flex-col overflow-hidden rounded-2xl border-2 ${styles.panel}`}
     >
       <header className="flex items-center gap-1.5 px-1.5 pt-1.5">
@@ -98,16 +118,20 @@ export function TeamPanel({
               onPress={onMeldPress ? () => onMeldPress(meld.id) : undefined}
               animateOnMount={animateNew}
               outlined={extendable}
+              droppable={droppable}
             />
           ))}
           {onNewMeld && (
             <button
-              ref={slot}
+              ref={(el) => {
+                slot.current = el;
+                slotDrop.setNodeRef(el);
+              }}
               type="button"
               onClick={onNewMeld}
               aria-label={t.actions.newMeldLabel}
               // Sized like a three-card meld so the fit keeps it on screen.
-              className="new-meld-slot flex h-[calc(var(--meld-card-w)*1.4)] w-[calc(var(--meld-card-w)*1.94)] flex-col items-center justify-center rounded-[8px] border-[3px] border-dashed border-turn bg-turn/25 text-turn"
+              className={`new-meld-slot ${slotDrop.isOver ? "scale-[1.06]" : ""} flex h-[calc(var(--meld-card-w)*1.4)] w-[calc(var(--meld-card-w)*1.94)] flex-col items-center justify-center rounded-[8px] border-[3px] border-dashed border-turn bg-turn/25 text-turn`}
             >
               <span
                 aria-hidden="true"

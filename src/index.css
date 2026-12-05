@@ -108,3 +108,46 @@
     animation: slot-pulse 1400ms ease-in-out infinite;
   }
 }
+
+/* Draw phase: the stock pulses a ring outward and hops now and then. */
+@keyframes draw-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgb(250 204 21 / 0.75);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 14px rgb(250 204 21 / 0);
+  }
+}
+
+@keyframes draw-hop {
+  0%,
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  78% {
+    translate: 0 -7px;
+  }
+  86% {
+    translate: 0 0;
+  }
+  92% {
+    translate: 0 -3px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .draw-cue {
+    animation:
+      draw-ring 1600ms ease-out infinite,
+      draw-hop 2400ms ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No motion: a thicker static ring carries the cue. */
+  .draw-cue {
+    outline-width: 5px;
+  }
+}
