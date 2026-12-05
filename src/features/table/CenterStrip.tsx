@@ -109,7 +109,7 @@ export function CenterStrip(props: CenterStripProps) {
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
         <span
-          className={`relative ${pile.enabled || pileDrop.dragging ? TARGET_RING : ""} ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
+          className={`relative ${pile.enabled || pileDrop.fits ? TARGET_RING : ""} ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
         >
           {top === null ? (
             <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />

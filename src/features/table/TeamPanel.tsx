@@ -15,8 +15,8 @@ type TeamPanelProps = {
   onMeldPress?: (meldId: string) => void;
   /** Once the table is on screen, newly laid cards animate in. */
   animateNew: boolean;
-  /** Cards are selected and can be added: outline the melds as targets. */
-  extendable?: boolean;
+  /** Cards are selected: melds that take them are outlined, the rest fade back. */
+  fittingMeldIds?: ReadonlySet<string> | null;
   /** Shown when 3+ cards are selected: a dashed slot that lays them down as a new meld. */
   onNewMeld?: () => void;
   /** Melds (and the new-meld slot) accept cards dragged from the hand. */
@@ -36,7 +36,7 @@ export function TeamPanel({
   melds,
   onMeldPress,
   animateNew,
-  extendable = false,
+  fittingMeldIds = null,
   onNewMeld,
   droppable = false,
 }: TeamPanelProps) {
@@ -117,7 +117,8 @@ export function TeamPanel({
               meld={meld}
               onPress={onMeldPress ? () => onMeldPress(meld.id) : undefined}
               animateOnMount={animateNew}
-              outlined={extendable}
+              outlined={fittingMeldIds?.has(meld.id) ?? false}
+              dimmed={fittingMeldIds !== null && !fittingMeldIds.has(meld.id)}
               droppable={droppable}
             />
           ))}

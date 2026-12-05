@@ -11,7 +11,7 @@ import { CenterStrip, type StatusAction } from "./CenterStrip";
 import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
-import { TableDnd } from "./TableDnd";
+import { DROP_NEW_MELD, DROP_PILE, meldIdFromDropId, TableDnd } from "./TableDnd";
 import { TeamPanel } from "./TeamPanel";
 import type { MeldViewModel, SeatMeta, SeatViewModel, TableDraft } from "./types";
 import { useHandOrder } from "./useHandOrder";
@@ -120,6 +120,13 @@ export function TableScreen({
   return (
     <TableDnd
       dragGroup={dragGroup}
+      accepts={(targetId, ids) => {
+        if (!canDrop) return false;
+        if (targetId === DROP_PILE) return ids.length === 1 && view.turn.phase === "play" && !c.taking;
+        if (targetId === DROP_NEW_MELD) return c.formsMeld(ids);
+        const meldId = meldIdFromDropId(targetId);
+        return meldId !== null && c.fitsMeld(meldId, ids);
+      }}
       renderOverlay={(ids) => <DraggedCards cards={hand.cards.filter((card) => ids.includes(card.id))} />}
       onReorder={(activeId, overId) => {
         const ids = hand.cards.map((card) => card.id);
@@ -192,7 +199,7 @@ export function TableScreen({
           }
           // Taps add selected cards, or take back a meld staged this turn.
           onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
-          extendable={c.can.extend}
+          fittingMeldIds={c.can.extend ? c.fittingMeldIds : null}
           droppable={canDrop}
           onNewMeld={c.can.layDown ? c.layDownSelected : undefined}
         />

@@ -14,6 +14,8 @@ type MeldViewProps = {
   animateOnMount?: boolean;
   /** White outline marking the meld as a place to add the selected cards. */
   outlined?: boolean;
+  /** Fades the meld back when the selected cards don't fit it. */
+  dimmed?: boolean;
   /** Accepts cards dragged from the hand. */
   droppable?: boolean;
 };
@@ -23,16 +25,18 @@ export function MeldView({
   onPress,
   animateOnMount = false,
   outlined = false,
+  dimmed = false,
   droppable = false,
 }: MeldViewProps) {
   const drop = useDropTarget(dropIdForMeld(meld.id), droppable);
-  // While a card is being dragged, every meld it can land on is outlined; the one under the
-  // finger gets the strong yellow ring.
+  // While cards are being dragged, only the melds they fit are outlined (the one under the
+  // finger gets the strong yellow ring) and the rest fade back, like with a tap selection.
   const dropRing = drop.isOver
     ? "outline-[3px] outline-turn outline-solid scale-[1.04]"
-    : drop.dragging
-      ? "outline-2 outline-white/70 outline-dashed"
+    : drop.fits
+      ? "outline-2 outline-white/80 outline-dashed"
       : "";
+  const faded = drop.dragging ? !drop.fits : dimmed;
   const freshIds = useNewIds(
     meld.cards.map((c) => c.id),
     animateOnMount,
@@ -73,7 +77,9 @@ export function MeldView({
         type="button"
         onClick={onPress}
         aria-label={label}
-        className={`relative rounded-[6px] outline-offset-2 transition-[scale] duration-100 ${
+        className={`relative rounded-[6px] outline-offset-2 transition-[scale,opacity] duration-150 ${
+          faded ? "opacity-45" : ""
+        } ${
           dropRing ||
           (meld.isStaged
             ? "outline-[3px] outline-turn outline-dashed"
@@ -92,9 +98,9 @@ export function MeldView({
       role="img"
       aria-label={label}
       // Someone else's meld still being laid down: dashed, like our own staged melds.
-      className={`relative rounded-[6px] outline-offset-2 transition-[scale] duration-100 ${
-        dropRing || (meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : "")
-      }`}
+      className={`relative rounded-[6px] outline-offset-2 transition-[scale,opacity] duration-150 ${
+        faded ? "opacity-45" : ""
+      } ${dropRing || (meld.isStaged ? "outline-[3px] outline-turn outline-dashed" : "")}`}
     >
       {content}
     </div>
