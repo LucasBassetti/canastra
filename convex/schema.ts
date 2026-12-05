@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { playValidator } from "./validators";
 
 export const seatSlot = v.union(
   v.object({ kind: v.literal("empty") }),
@@ -29,6 +30,11 @@ export default defineSchema({
     version: v.number(),
     /** Seats where a bot plays for an absent human. */
     takeover: v.array(v.boolean()),
+    /**
+     * Melds the player on turn is laying down but hasn't sent yet, shown live to the table.
+     * Only valid for the game version it was made at; any committed action clears it.
+     */
+    draft: v.optional(v.object({ seat: v.number(), version: v.number(), plays: v.array(playValidator) })),
   }),
 
   gameActions: defineTable({
