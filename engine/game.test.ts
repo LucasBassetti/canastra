@@ -1,0 +1,364 @@
+import { describe, expect, it } from "vitest";
+import { applyAction, createGame } from "./game";
+import { setupGame } from "./testing";
+import type { Action, ActionResult, GameState, Seat } from "./types";
+import { projectView } from "./view";
+
+const act = (state: GameState, seat: Seat, action: Action) => applyAction(state, seat, action);
+const okState = (r: ActionResult): GameState => {
+  if (!r.ok) throw new Error(`Expected ok, got ${JSON.stringify(r.error)}`);
+  return r.state;
+};
+const errorCode = (r: ActionResult) => (r.ok ? "ok" : r.error.code);
+const ids = (state: GameState, seat: Seat) => state.round.hands[seat].map((c) => c.id);
+const id = (state: GameState, seat: Seat, code: string) => {
+  const card = state.round.hands[seat].find((c) => c.id.startsWith(code) && c.id.length === code.length + 1);
+  if (!card) throw new Error(`No ${code} in hand of seat ${seat}: ${ids(state, seat)}`);
+  return card.id;
+};
+
+describe("createGame", () => {
+  const game = createGame("seed");
+
+  it("deals 15 cards to each player and leaves 48 in the stock", () => {
+    expect(game.round.hands.map((h) => h.length)).toEqual([15, 15, 15, 15]);
+    expect(game.round.stock).toHaveLength(48);
+    expect(game.round.discardPile).toHaveLength(0);
+  });
+
+  it("conserves all 108 cards", () => {
+    const all = [...game.round.stock, ...game.round.hands.flat()].map((c) => c.id);
+    expect(new Set(all).size).toBe(108);
+  });
+
+  it("starts with the player left of the dealer", () => {
+    expect(game.round.dealer).toBe(0);
+    expect(game.round.turnSeat).toBe(1);
+  });
+
+  it("is deterministic per seed", () => {
+    expect(createGame("seed").round.hands).toEqual(game.round.hands);
+    expect(createGame("other").round.hands).not.toEqual(game.round.hands);
+  });
+});
+
+describe("turn order", () => {
+  it("rejects actions out of turn", () => {
+    expect(errorCode(act(createGame("s"), 2, { type: "drawFromStock" }))).toBe("NOT_YOUR_TURN");
+  });
+
+  it("draw then commit passes the turn clockwise", () => {
+    let s = setupGame({ hands: { 1: "H3 H9 C4" }, stock: "D5 D6" });
+    s = okState(act(s, 1, { type: "drawFromStock" }));
+    expect(s.round.phase).toBe("play");
+    expect(ids(s, 1)).toHaveLength(4);
+    s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: id(s, 1, "H9") }));
+    expect(s.round.turnSeat).toBe(2);
+    expect(s.round.phase).toBe("draw");
+    expect(s.round.discardPile.at(-1)?.id).toBe("H9a");
+    expect(s.version).toBe(2);
+  });
+
+  it("cannot commit before drawing", () => {
+    const s = setupGame({ hands: { 1: "H3 H9" } });
+    expect(errorCode(act(s, 1, { type: "commitTurn", plays: [], discard: "H3a" }))).toBe("WRONG_PHASE");
+  });
+
+  it("must discard when cards are left", () => {
+    const s = setupGame({ hands: { 1: "H3 H9" }, phase: "play" });
+    expect(errorCode(act(s, 1, { type: "commitTurn", plays: [], discard: null }))).toBe("MUST_DISCARD");
+  });
+});
+
+describe("first-turn redraw (REGRAS §5.1)", () => {
+  it("discards the drawn card and draws another, once", () => {
+    let s = setupGame({ hands: { 1: "H3" }, stock: "D5 D6", isFirstTurn: true });
+    s = okState(act(s, 1, { type: "drawFromStock" }));
+    expect(ids(s, 1)).toContain("D6a");
+    s = okState(act(s, 1, { type: "redrawFirstCard" }));
+    expect(s.round.discardPile.map((c) => c.id)).toEqual(["D6a"]);
+    expect(ids(s, 1)).toEqual(["H3a", "D5a"]);
+    expect(errorCode(act(s, 1, { type: "redrawFirstCard" }))).toBe("REDRAW_NOT_ALLOWED");
+  });
+
+  it("is not allowed after the first turn", () => {
+    let s = setupGame({ hands: { 1: "H3" }, stock: "D5 D6", isFirstTurn: false });
+    s = okState(act(s, 1, { type: "drawFromStock" }));
+    expect(errorCode(act(s, 1, { type: "redrawFirstCard" }))).toBe("REDRAW_NOT_ALLOWED");
+  });
+});
+
+describe("laying down and the opening minimum (REGRAS §6.1)", () => {
+  it("rejects an opening below the minimum", () => {
+    const s = setupGame({ hands: { 1: "H3 H4 H5 C9" }, phase: "play" });
+    const r = act(s, 1, {
+      type: "commitTurn",
+      plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
+      discard: "C9a",
+    });
+    expect(r.ok ? null : r.error).toEqual({ code: "OPENING_MINIMUM_NOT_MET", needed: 80, got: 15 });
+  });
+
+  it("accepts an opening that reaches the minimum across several melds", () => {
+    // J♥ Q♥ K♥ A♥ = 45 and 7♠ 8♠ 9♠ 10♠ = 35 → 80
+    const s = setupGame({ hands: { 1: "HJ HQ HK HA S8 S9 S10 S7 C3 D4" }, phase: "play" });
+    const r = okState(
+      act(s, 1, {
+        type: "commitTurn",
+        plays: [
+          { type: "newMeld", cardIds: ["HJa", "HQa", "HKa", "HAa"] },
+          { type: "newMeld", cardIds: ["S7a", "S8a", "S9a", "S10a"] },
+        ],
+        discard: "C3a",
+      }),
+    );
+    expect(r.round.opened.B).toBe(true);
+    expect(r.round.melds.B).toHaveLength(2);
+  });
+
+  it("needs no minimum once the team has opened, and partners share melds", () => {
+    const s = setupGame({ hands: { 3: "H6 C9 D4" }, melds: { B: ["H3 H4 H5"] }, turnSeat: 3, phase: "play" });
+    const r = okState(
+      act(s, 3, {
+        type: "commitTurn",
+        plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H6a"] }],
+        discard: "C9a",
+      }),
+    );
+    expect(r.round.melds.B[0]?.slots).toHaveLength(4);
+  });
+
+  it("rejects invalid melds and cards not in hand", () => {
+    const s = setupGame({ hands: { 1: "H3 H4 H6 C9" }, phase: "play", opened: { B: true } });
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "commitTurn",
+          plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H6a"] }],
+          discard: "C9a",
+        }),
+      ),
+    ).toBe("INVALID_MELD");
+    expect(errorCode(act(s, 1, { type: "commitTurn", plays: [], discard: "D9a" }))).toBe("CARD_NOT_IN_HAND");
+  });
+});
+
+describe("taking the discard pile (REGRAS §6.2)", () => {
+  it("is locked by a 2, a joker or a black 3 on top", () => {
+    for (const top of ["H2", "JK", "S3", "C3"]) {
+      const s = setupGame({ hands: { 1: "H5 H6" }, pile: `D9 ${top}` });
+      expect(errorCode(act(s, 1, { type: "takeDiscardPile", plays: [] }))).toBe("DISCARD_PILE_LOCKED");
+    }
+  });
+
+  it("requires the top card to be used", () => {
+    const s = setupGame({ hands: { 1: "H5 H6 H7" }, pile: "D9", opened: { B: true } });
+    expect(
+      errorCode(
+        act(s, 1, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["H5a", "H6a", "H7a"] }] }),
+      ),
+    ).toBe("TOP_CARD_NOT_USED");
+  });
+
+  it("requires the top card in a clean meld", () => {
+    const s = setupGame({ hands: { 1: "H5 JK" }, pile: "H7", opened: { B: true } });
+    expect(
+      errorCode(
+        act(s, 1, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["H5a", "JK1", "H7a"] }] }),
+      ),
+    ).toBe("TOP_CARD_NOT_CLEAN");
+  });
+
+  it("rejects extending a dirty meld with the top card", () => {
+    const s = setupGame({ hands: { 1: "C9" }, pile: "H6", melds: { B: ["H3 JK H5"] } });
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "takeDiscardPile",
+          plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H6a"] }],
+        }),
+      ),
+    ).toBe("TOP_CARD_NOT_CLEAN");
+  });
+
+  it("lets an opened team take the pile by extending a clean meld; the rest goes to hand", () => {
+    const s = setupGame({ hands: { 1: "C9" }, pile: "D8 SK H5", melds: { B: ["H2 H3 H4"] } });
+    const r = okState(
+      act(s, 1, {
+        type: "takeDiscardPile",
+        plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H5a"] }],
+      }),
+    );
+    expect(r.round.discardPile).toHaveLength(0);
+    expect(ids(r, 1).sort()).toEqual(["C9a", "D8a", "SKa"]);
+    expect(r.round.melds.B[0]?.slots).toHaveLength(4);
+    expect(r.round.phase).toBe("play");
+  });
+
+  it("counts only the top card and hand cards for the opening minimum", () => {
+    // Hand meld with top card: Q♠ K♠ + A♠(top) = 35 < 80, even though the pile below is rich.
+    const s = setupGame({ hands: { 1: "SQ SK C4" }, pile: "JK JK HA SA" });
+    const r = act(s, 1, {
+      type: "takeDiscardPile",
+      plays: [{ type: "newMeld", cardIds: ["SQa", "SKa", "SAa"] }],
+    });
+    expect(r.ok ? null : r.error).toEqual({ code: "OPENING_MINIMUM_NOT_MET", needed: 80, got: 35 });
+  });
+
+  it("opens the team when the minimum is met with the top card", () => {
+    const s = setupGame({ hands: { 1: "S9 S10 SJ SQ SK D4 D5 D6 C2" }, pile: "H4 SA" });
+    const r = okState(
+      act(s, 1, {
+        type: "takeDiscardPile",
+        plays: [
+          { type: "newMeld", cardIds: ["S9a", "S10a", "SJa", "SQa", "SKa", "SAa"] },
+          { type: "newMeld", cardIds: ["D4a", "D5a", "D6a"] },
+        ],
+      }),
+    );
+    expect(r.round.opened.B).toBe(true);
+    expect(ids(r, 1).sort()).toEqual(["C2a", "H4a"]);
+  });
+});
+
+describe("taking the pile never strands an empty hand", () => {
+  it("rejects a take that leaves a single card without a clean canasta", () => {
+    const s = setupGame({ hands: { 1: "H4 H5 C9" }, pile: "H6", melds: { B: ["C3 C4 C5"] } });
+    expect(
+      errorCode(
+        act(s, 1, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["H4a", "H5a", "H6a"] }] }),
+      ),
+    ).toBe("MUST_KEEP_A_CARD");
+  });
+
+  it("rejects a take that empties the hand without a clean canasta", () => {
+    const s = setupGame({ hands: { 1: "H4 H5" }, pile: "H6", melds: { B: ["C3 C4 C5"] } });
+    expect(
+      errorCode(
+        act(s, 1, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["H4a", "H5a", "H6a"] }] }),
+      ),
+    ).toBe("MUST_KEEP_A_CARD");
+  });
+
+  it("allows it with a clean canasta, then going out with no discard", () => {
+    let s = setupGame({ hands: { 1: "H4 H5" }, pile: "H6", melds: { B: ["C3 C4 C5 C6 C7 C8 C9"] } });
+    s = okState(
+      act(s, 1, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["H4a", "H5a", "H6a"] }] }),
+    );
+    s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: null }));
+    expect(s.history[0]?.reason).toBe("wentOut");
+  });
+});
+
+describe("going out (REGRAS §7)", () => {
+  it("needs a clean canasta to empty the hand", () => {
+    const s = setupGame({ hands: { 1: "C9" }, phase: "play", melds: { B: ["H3 H4 H5"] } });
+    expect(errorCode(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }))).toBe("MUST_KEEP_A_CARD");
+  });
+
+  it("goes out by discarding the last card and ends the round with scoring", () => {
+    const s = setupGame({
+      hands: { 1: "C9", 3: "D4 D5", 0: "S5", 2: "HK" },
+      phase: "play",
+      melds: { B: ["H3 H4 H5 H6 H7 H8 H9"], A: ["C3 C4 C5"] },
+    });
+    const r = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+    expect(r.status).toBe("roundOver");
+    const summary = r.history[0]!;
+    expect(summary.reason).toBe("wentOut");
+    expect(summary.wentOutSeat).toBe(1);
+    // B: cards 5*5+10*2=45... 3..7 = 25, 8,9 = 20 → 45 + 500 + 100 − partner(D4 D5 = 10)
+    expect(summary.teams.B.total).toBe(45 + 500 + 100 - 10);
+    // A has no clean canasta → −250 flat
+    expect(summary.teams.A.total).toBe(-250);
+    expect(r.scores).toEqual({ A: -250, B: 635 });
+  });
+
+  it("goes out without discarding by laying down every card", () => {
+    const s = setupGame({
+      hands: { 1: "H9 H10" },
+      phase: "play",
+      melds: { B: ["H2 H3 H4 H5 H6 H7 H8"] },
+    });
+    const r = okState(
+      act(s, 1, {
+        type: "commitTurn",
+        plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H9a", "H10a"] }],
+        discard: null,
+      }),
+    );
+    expect(r.history[0]?.reason).toBe("wentOut");
+  });
+});
+
+describe("stock exhaustion (REGRAS §8.2)", () => {
+  it("ends the round after the turn that drew the last card, without hand deductions", () => {
+    let s = setupGame({
+      hands: { 1: "C9 S4", 3: "DK DQ", 0: "S5", 2: "HK" },
+      stock: "D6",
+      melds: { B: ["H3 H4 H5 H6 H7 H8 H9"], A: ["C3 C4 C5 C6 C7 C8 JK"] },
+    });
+    s = okState(act(s, 1, { type: "drawFromStock" }));
+    expect(s.status).toBe("playing");
+    s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+    expect(s.status).toBe("roundOver");
+    expect(s.history[0]?.reason).toBe("stockExhausted");
+    expect(s.history[0]?.teams.B.total).toBe(45 + 500);
+    expect(s.history[0]?.teams.A.total).toBe(-250);
+  });
+
+  it("scores 0 for both when neither team has a clean canasta", () => {
+    let s = setupGame({ hands: { 1: "C9 S4" }, stock: "D6", melds: { B: ["H3 H4 H5"] } });
+    s = okState(act(s, 1, { type: "drawFromStock" }));
+    s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+    expect(s.scores).toEqual({ A: 0, B: 0 });
+  });
+});
+
+describe("rounds and game end", () => {
+  const finishRoundWith = (scores: { A: number; B: number }) => {
+    const s = setupGame({
+      hands: { 1: "C9" },
+      phase: "play",
+      scores,
+      melds: { B: ["H3 H4 H5 H6 H7 H8 H9"] },
+    });
+    return okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+  };
+
+  it("starts the next round with the next dealer and new opening minimums", () => {
+    const r = finishRoundWith({ A: 2000, B: 2900 });
+    expect(errorCode(act(r, 0, { type: "drawFromStock" }))).toBe("GAME_NOT_PLAYING");
+    const next = okState(act(r, 0, { type: "startNextRound" }));
+    expect(next.round.number).toBe(2);
+    expect(next.round.dealer).toBe(1);
+    expect(next.round.turnSeat).toBe(2);
+    // A: 2000 − 250 = 1750 → 100. B: 2900 + 645 = 3545 → 120.
+    expect(next.round.openingMinimum).toEqual({ A: 100, B: 120 });
+    expect(next.round.hands.map((h) => h.length)).toEqual([15, 15, 15, 15]);
+  });
+
+  it("ends the game when a team reaches 5000", () => {
+    const r = finishRoundWith({ A: 1000, B: 4500 });
+    expect(r.status).toBe("gameOver");
+    expect(r.winner).toBe("B");
+  });
+});
+
+describe("projectView", () => {
+  it("never exposes other hands or the stock", () => {
+    const game = createGame("leak");
+    const view = projectView(game, 0);
+    const json = JSON.stringify(view);
+    for (const seat of [1, 2, 3] as const) {
+      for (const card of game.round.hands[seat]) {
+        // Cards can share rank/suit across copies, so compare exact ids.
+        expect(json.includes(`"${card.id}"`)).toBe(false);
+      }
+    }
+    for (const card of game.round.stock) expect(json.includes(`"${card.id}"`)).toBe(false);
+    expect(view.hand).toHaveLength(15);
+    expect(view.handCounts).toEqual([15, 15, 15, 15]);
+    expect(view.stockCount).toBe(48);
+  });
+});
