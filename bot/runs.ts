@@ -1,5 +1,5 @@
 import { type Card, cardPoints, SUITS, type Suit } from "../engine/cards";
-import { arrangeMeld, isDirty, type Meld } from "../engine/melds";
+import { arrangeMeld, isCanasta, isDirty, type Meld } from "../engine/melds";
 
 export const isWildCard = (card: Card): boolean => card.rank === "JOKER" || card.rank === "2";
 
@@ -133,7 +133,9 @@ export function naturalExtensions(meld: Meld, hand: readonly Card[]): Card[] {
     for (const card of hand) {
       if (card.rank === "JOKER" || added.includes(card)) continue;
       if (card.suit !== meld.suit) continue;
-      const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), ...added, card]);
+      const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), ...added, card], {
+        keepDirty: isCanasta(meld) && wasDirty,
+      });
       if (!arrangement) continue;
       const wilds = arrangement.slots.filter((s) => s.isWild).length;
       if (wilds > (wasDirty ? 1 : 0)) continue;

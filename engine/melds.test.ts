@@ -36,6 +36,22 @@ describe("arrangeMeld", () => {
     expect(positions("H3 H4 JK")).toEqual(["3@3", "4@4", "JOKER*@5"]);
   });
 
+  it("puts a same-suit 2 on the low end, next to where it would turn natural", () => {
+    // 4♥ 5♥ 6♥ + 2♥ shows as 2 4 5 6: a 3♥ later makes it clean (2♥ back at its own slot).
+    expect(positions("H4 H5 H6 H2")).toEqual(["2*@3", "4@4", "5@5", "6@6"]);
+    expect(positions("H4 H5 H6 H2 H3")).toEqual(["2@2", "3@3", "4@4", "5@5", "6@6"]);
+  });
+
+  it("never holds a same-suit 2 as a wild in its own natural slot", () => {
+    // A dirty canasta must keep its wild: 3♥..9♥ + 2♥ goes high (as 10♥), not at slot 2.
+    const m = arrangeMeld(cardsOf("H3 H4 H5 H6 H7 H8 H9 H2"), { keepDirty: true });
+    expect(m?.slots.at(-1)).toMatchObject({ position: 10, isWild: true });
+  });
+
+  it("keeps an off-suit 2 on the high end", () => {
+    expect(positions("H4 H5 H6 S2")).toEqual(["4@4", "5@5", "6@6", "2*@7"]);
+  });
+
   it("puts the wild on the low end when the run ends at Ace high", () => {
     expect(positions("HQ HK HA JK")).toEqual(["JOKER*@11", "Q@12", "K@13", "A@14"]);
   });

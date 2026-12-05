@@ -91,6 +91,8 @@ Dependency direction: `src` → `convex/_generated` + `engine`; `convex` → `en
 - Valid: ≥3 cards, ≤1 wild slot, ≥2 natural cards, contiguous positions, all naturals match the meld suit.
 - Kind: `clean` (0 wilds) / `dirty` (1 wild); canasta when ≥7 cards. Bonus +500 clean, +250 dirty, added to card values.
 - Moving a wild: only inside a dirty meld, result must stay valid; wild never returns to hand or moves to another meld.
+- A wild that fills no gap goes on the high end, except a same-suit 2, which goes on the low end (next to its natural slot) so the card that fills that slot later cleans the meld.
+- A dirty canasta (7+ cards with a wild) stays dirty: extensions are arranged with `keepDirty`, so a same-suit 2 keeps acting as a wild instead of turning natural.
 
 ### 5.3 State
 

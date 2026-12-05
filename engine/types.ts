@@ -8,7 +8,7 @@ export const TEAMS: readonly TeamId[] = ["A", "B"];
 
 export const HAND_SIZE = 15;
 export const WINNING_SCORE = 5000;
-export const GO_OUT_BONUS = 100;
+export const GO_OUT_BONUS = 250;
 export const NO_CLEAN_CANASTA_PENALTY = -250;
 
 export const teamOf = (seat: Seat): TeamId => (seat % 2 === 0 ? "A" : "B");

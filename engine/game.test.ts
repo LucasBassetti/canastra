@@ -291,6 +291,37 @@ describe("a team always keeps a clean meld on the table (REGRAS §4.1)", () => {
   });
 });
 
+describe("a dirty canasta stays dirty (REGRAS §4.2)", () => {
+  it("keeps the 2 as a wild when the natural card joins a dirty canasta", () => {
+    // 3♥ 2♥(as 4♥) 5♥ 6♥ 7♥ 8♥ 9♥ is a dirty canasta; adding 4♥ must not clean it.
+    const s = setupGame({
+      hands: { 1: "H4 C9 D4" },
+      phase: "play",
+      melds: { B: ["H3 H2 H5 H6 H7 H8 H9", "C3 C4 C5"] },
+    });
+    const r = act(s, 1, {
+      type: "commitTurn",
+      plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H4a"] }],
+      discard: "C9a",
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    const meld = r.state.round.melds.B[0]!;
+    expect(meld.slots).toHaveLength(8);
+    expect(meld.slots.some((slot) => slot.isWild)).toBe(true);
+  });
+
+  it("still lets a short dirty meld become clean", () => {
+    const s = setupGame({ hands: { 1: "H4 C9 D4" }, phase: "play", melds: { B: ["H3 H2 H5", "C3 C4 C5"] } });
+    const r = act(s, 1, {
+      type: "commitTurn",
+      plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H4a"] }],
+      discard: "C9a",
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.state.round.melds.B[0]!.slots.some((slot) => slot.isWild)).toBe(false);
+  });
+});
+
 describe("going out (REGRAS §7)", () => {
   it("needs a clean canasta to empty the hand", () => {
     const s = setupGame({ hands: { 1: "C9" }, phase: "play", melds: { B: ["H3 H4 H5"] } });
@@ -308,11 +339,11 @@ describe("going out (REGRAS §7)", () => {
     const summary = r.history[0]!;
     expect(summary.reason).toBe("wentOut");
     expect(summary.wentOutSeat).toBe(1);
-    // B: cards 5*5+10*2=45... 3..7 = 25, 8,9 = 20 → 45 + 500 + 100 − partner(D4 D5 = 10)
-    expect(summary.teams.B.total).toBe(45 + 500 + 100 - 10);
+    // B: cards 3..7 = 25, 8,9 = 20 → 45 + 500 + 250 (went out) − partner(D4 D5 = 10)
+    expect(summary.teams.B.total).toBe(45 + 500 + 250 - 10);
     // A has no clean canasta → −250 flat
     expect(summary.teams.A.total).toBe(-250);
-    expect(r.scores).toEqual({ A: -250, B: 635 });
+    expect(r.scores).toEqual({ A: -250, B: 785 });
   });
 
   it("goes out without discarding by laying down every card", () => {
@@ -374,7 +405,7 @@ describe("rounds and game end", () => {
     expect(next.round.number).toBe(2);
     expect(next.round.dealer).toBe(1);
     expect(next.round.turnSeat).toBe(2);
-    // A: 2000 − 250 = 1750 → 100. B: 2900 + 645 = 3545 → 120.
+    // A: 2000 − 250 = 1750 → 100. B: 2900 + 795 = 3695 → 120.
     expect(next.round.openingMinimum).toEqual({ A: 100, B: 120 });
     expect(next.round.hands.map((h) => h.length)).toEqual([15, 15, 15, 15]);
   });
