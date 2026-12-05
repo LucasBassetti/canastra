@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyAction } from "../engine/game";
 import { setupGame } from "../engine/testing";
 import type { Action } from "../engine/types";
 import { projectView } from "../engine/view";
@@ -67,5 +68,32 @@ describe("bot keeps runs that can still join a team meld", () => {
     });
     const action = chooseAction(projectView(state, 1));
     expect(action.type === "commitTurn" && action.plays.some((p) => p.type === "newMeld")).toBe(true);
+  });
+});
+
+describe("bot and the meld that took the pile", () => {
+  const melds = { B: ["S3 S4 S5 S6 S7 S8 S9", "H3 H4 H5 H6 H7"] };
+  const wildIn = (action: Action, meldId: string) =>
+    action.type === "commitTurn" &&
+    action.plays.some((p) => p.type === "extendMeld" && p.meldId === meldId && p.cardIds.includes("JK1"));
+
+  it("doesn't dirty it in the same turn", () => {
+    const state = setupGame({ hands: { 1: "JK C4 D10 SK" }, pile: "D9 H8", stock: longStock, melds });
+    const taken = applyAction(state, 1, {
+      type: "takeDiscardPile",
+      plays: [{ type: "extendMeld", meldId: "m101", cardIds: ["H8a"] }],
+    });
+    if (!taken.ok) throw new Error(taken.error.code);
+    expect(wildIn(chooseAction(projectView(taken.state, 1)), "m101")).toBe(false);
+  });
+
+  it("would dirty a 6-card meld it didn't just take the pile with", () => {
+    const state = setupGame({
+      hands: { 1: "JK C4 D10 SK" },
+      phase: "play",
+      stock: longStock,
+      melds: { B: ["S3 S4 S5 S6 S7 S8 S9", "H3 H4 H5 H6 H7 H8"] },
+    });
+    expect(wildIn(chooseAction(projectView(state, 1)), "m101")).toBe(true);
   });
 });

@@ -126,6 +126,7 @@ O jogador pode pegar o lixo em vez de comprar do monte. Quem pega leva **o lixo 
   - acrescentada num jogo limpo que a dupla já tem na mesa (o jogo continua limpo).
   - Ex.: a dupla tem `2♥ 3♥ 4♥` (limpo) na mesa. Se o lixo tem A♥ ou 5♥ em cima, dá pra pegar.
 - A carta de cima nunca pode entrar como coringa nem num jogo sujo.
+- O jogo que recebeu a carta de cima fica limpo até o fim dessa vez: não dá pra colocar coringa nele no mesmo turno em que pegou o lixo. Na próxima vez do jogador (ou na vez do parceiro) o coringa já pode entrar.
 - **Se a dupla ainda não abriu**: os jogos baixados nesse turno (com a carta de cima do lixo) precisam bater o mínimo da seção 6.1. As outras cartas do lixo vão pra mão só depois que a abertura é validada, e não contam pro mínimo.
 - **Se a dupla já abriu**: basta usar a carta de cima num jogo limpo. Não tem mínimo.
 

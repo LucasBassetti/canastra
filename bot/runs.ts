@@ -92,11 +92,12 @@ function cleanRunsForSuit(cards: Card[], _suit: Suit): Card[][] {
 /**
  * Best dirty run that one wild unlocks from the remaining naturals of a suit
  * (two naturals plus the wild, or two segments joined across a one-card gap).
+ * A 2 counts as a natural in its own slot (A♥ 2♥ + wild), never as a second wild.
  */
 export function findDirtyRun(naturals: readonly Card[], wild: Card): Card[] | null {
   let best: Card[] | null = null;
   for (const suit of SUITS) {
-    const suited = naturals.filter((c) => c.suit === suit && !isWildCard(c));
+    const suited = naturals.filter((c) => c.suit === suit && c.rank !== "JOKER" && c !== wild);
     if (suited.length < 2) continue;
     // Brute force over contiguous windows of the sorted unique positions.
     const unique = new Map<number, Card>();

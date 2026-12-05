@@ -44,6 +44,7 @@ export function dealRound(
     phase: "draw",
     isFirstTurn: true,
     drawnCardId: null,
+    pileMeldId: null,
     stockExhausted: false,
     stock: deck,
     discardPile: [],
@@ -86,6 +87,7 @@ function playContext(round: RoundState, seat: Seat): PlayContext {
     melds: round.melds[team],
     opened: round.opened[team],
     openingMinimum: round.openingMinimum[team],
+    pileMeldId: round.turnSeat === seat ? (round.pileMeldId ?? null) : null,
     newMeldId: () => `m${round.nextMeldId++}`,
   };
 }
@@ -178,6 +180,8 @@ export function applyAction(current: GameState, seat: Seat, action: Action): Act
       round.phase = "play";
       round.isFirstTurn = false;
       round.drawnCardId = null;
+      round.pileMeldId =
+        outcome.value.resolved.find((r) => r.cards.some((c) => c.id === top.id))?.meldId ?? null;
       log(round, seat, { type: "tookDiscardPile", cards: pile });
       logPlays(round, seat, outcome.value.resolved);
       break;
@@ -207,6 +211,7 @@ export function applyAction(current: GameState, seat: Seat, action: Action): Act
         round.phase = "draw";
         round.isFirstTurn = false;
         round.drawnCardId = null;
+        round.pileMeldId = null;
       }
       break;
     }

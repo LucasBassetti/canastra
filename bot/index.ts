@@ -28,6 +28,7 @@ function context(view: PlayerView, hand: readonly Card[] = view.hand): PlayConte
     melds: view.melds[view.team],
     opened: view.opened[view.team],
     openingMinimum: view.openingMinimum[view.team],
+    pileMeldId: view.turn.pileMeldId,
     newMeldId: () => `plan${n++}`,
   };
 }
@@ -105,8 +106,10 @@ export function planNewMelds(hand: readonly Card[], allowWilds: boolean) {
   }
   if (allowWilds) {
     for (const wild of remaining.filter(isWildCard)) {
+      // An earlier run may have used this 2 as a natural card.
+      if (!remaining.includes(wild)) continue;
       const run = findDirtyRun(
-        remaining.filter((c) => !isWildCard(c)),
+        remaining.filter((c) => c !== wild),
         wild,
       );
       if (!run) continue;
@@ -146,7 +149,8 @@ function chooseCommit(view: PlayerView): Action {
     if (teamHasClean || lateGame) {
       for (const meld of ctx.melds) {
         const wild = remaining.find(isWildCard);
-        if (!wild || isDirty(meld)) continue;
+        // The meld that took the pile's top card can't get a wild until our next turn.
+        if (!wild || isDirty(meld) || meld.id === view.turn.pileMeldId) continue;
         const extended = plays
           .filter((p) => p.type === "extendMeld" && p.meldId === meld.id)
           .flatMap((p) => p.cardIds).length;
@@ -177,7 +181,7 @@ function chooseCommit(view: PlayerView): Action {
     const wild = remaining.find(isWildCard);
     if (!wild) return false;
     const run = findDirtyRun(
-      remaining.filter((c) => !isWildCard(c)),
+      remaining.filter((c) => c !== wild),
       wild,
     );
     if (!run) return false;

@@ -15,7 +15,14 @@ export type PlayerView = {
   winner: TeamId | null;
   roundNumber: number;
   dealer: Seat;
-  turn: { seat: Seat; phase: "draw" | "play"; canRedraw: boolean; drawnCardId: string | null };
+  turn: {
+    seat: Seat;
+    phase: "draw" | "play";
+    canRedraw: boolean;
+    drawnCardId: string | null;
+    /** Meld that took the discard pile's top card this turn: no wild in it until the next turn. */
+    pileMeldId: string | null;
+  };
   hand: Card[];
   handCounts: [number, number, number, number];
   stockCount: number;
@@ -46,6 +53,7 @@ export function projectView(state: GameState, seat: Seat): PlayerView {
       phase: round.phase,
       canRedraw: isMyTurn && round.phase === "play" && round.isFirstTurn && round.drawnCardId !== null,
       drawnCardId: isMyTurn ? round.drawnCardId : null,
+      pileMeldId: round.phase === "play" ? (round.pileMeldId ?? null) : null,
     },
     hand: round.hands[seat],
     handCounts: round.hands.map((h) => h.length) as [number, number, number, number],

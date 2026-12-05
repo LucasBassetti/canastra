@@ -26,6 +26,17 @@ describe("analyzeTake", () => {
     expect(r).toEqual({ kind: "needsPoints", have: 15, need: 80 });
   });
 
+  it("counts a natural 2 with a wild (A♥ 2♥ + 2♥) toward the opening", () => {
+    // Opening minimum 100: Q♣ K♣ + A♣ from the pile (35) + A♥ 2♥ 2♥ (35) + J♦ Q♦ 2♠ (30).
+    const state = setupGame({
+      hands: { 1: "S3 S9 HA H2 S2 H6 H9 C6 C2 C8 CQ CK DJ DQ H2" },
+      pile: "D9 CA",
+    });
+    state.round.openingMinimum.B = 100;
+    const r = analyzeTake(projectView(state, 1));
+    expect(r.kind).toBe("fits");
+  });
+
   it("suggests an opening when the hand reaches the minimum", () => {
     const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D9 D10 DJ C3 C8" }, pile: "H6" });
     expect(r.kind).toBe("fits");

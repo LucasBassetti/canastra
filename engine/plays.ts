@@ -9,6 +9,8 @@ export type PlayContext = {
   melds: readonly Meld[];
   opened: boolean;
   openingMinimum: number;
+  /** Meld that took the discard pile's top card this turn; it must stay clean (REGRAS §6.2). */
+  pileMeldId?: string | null;
   /** Creates ids for new melds. */
   newMeldId: () => string;
 };
@@ -61,6 +63,9 @@ export function resolvePlays(ctx: PlayContext, plays: readonly Play[]): Outcome<
         keepDirty: isCanasta(meld) && isDirty(meld),
       });
       if (!arrangement) return fail({ code: "INVALID_MELD", cardIds: [...play.cardIds] });
+      if (meld.id === ctx.pileMeldId && arrangement.slots.some((s) => s.isWild)) {
+        return fail({ code: "PILE_MELD_STAYS_CLEAN" });
+      }
       melds[index] = { id: meld.id, ...arrangement };
       resolved.push({ type: "extended", meldId: meld.id, cards });
     }
