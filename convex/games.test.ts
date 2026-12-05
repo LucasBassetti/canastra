@@ -1,0 +1,129 @@
+// @vitest-environment edge-runtime
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "./_generated/api";
+import schema from "./schema";
+
+const modules = import.meta.glob("./**/*.ts");
+const TOKEN = "token-host-0000000001";
+const TOKEN_2 = "token-guest-000000002";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+async function setupRoomWithBots() {
+  const t = convexTest(schema, modules);
+  await t.mutation(api.players.upsert, { token: TOKEN, name: "Ana" });
+  const code = await t.mutation(api.rooms.create, { token: TOKEN });
+  await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+  const gameId = await t.mutation(api.rooms.start, { token: TOKEN, code });
+  return { t, code, gameId };
+}
+
+/** Runs scheduled bot turns until it's the human's turn (or nothing is pending). */
+async function runBots(t: ReturnType<typeof convexTest>) {
+  for (let i = 0; i < 20; i++) {
+    vi.advanceTimersByTime(2_000);
+    await t.finishInProgressScheduledFunctions();
+  }
+}
+
+describe("rooms", () => {
+  it("creates a room, seats a guest as the host's partner and fills bots", async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Ana" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code });
+    await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+    const room = await t.query(api.rooms.get, { token: TOKEN_2, code });
+    expect(room.mySeat).toBe(2);
+    expect(room.seats.map((s) => s.kind)).toEqual(["human", "bot", "human", "bot"]);
+    expect(room.isHost).toBe(false);
+  });
+
+  it("only the host can start, and only with every seat filled", async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Ana" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code });
+    await expect(t.mutation(api.rooms.start, { token: TOKEN, code })).rejects.toThrow(/SEATS_EMPTY/);
+    await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+    await expect(t.mutation(api.rooms.start, { token: TOKEN_2, code })).rejects.toThrow(/HOST_ONLY/);
+  });
+});
+
+describe("games", () => {
+  it("bots play until it's the human's turn; the view hides other hands", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const { view, seats } = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(view.seat).toBe(0);
+    expect(view.turn.seat).toBe(0);
+    expect(view.turn.phase).toBe("draw");
+    expect(view.hand.length).toBeGreaterThan(0);
+    expect(seats.map((s) => s.isBot)).toEqual([false, true, true, true]);
+    expect(JSON.stringify(view)).not.toContain('"stock"');
+  });
+
+  it("applies human actions and rejects stale versions and rule errors", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const { view } = await t.query(api.games.view, { token: TOKEN, gameId });
+
+    await expect(
+      t.mutation(api.games.act, {
+        token: TOKEN,
+        gameId,
+        expectedVersion: view.version - 1,
+        action: { type: "drawFromStock" },
+      }),
+    ).rejects.toThrow(/STALE_VERSION/);
+
+    await t.mutation(api.games.act, {
+      token: TOKEN,
+      gameId,
+      expectedVersion: view.version,
+      action: { type: "drawFromStock" },
+    });
+    const after = (await t.query(api.games.view, { token: TOKEN, gameId })).view;
+    expect(after.hand).toHaveLength(view.hand.length + 1);
+
+    await expect(
+      t.mutation(api.games.act, {
+        token: TOKEN,
+        gameId,
+        expectedVersion: after.version,
+        action: { type: "commitTurn", plays: [], discard: "not-a-card" },
+      }),
+    ).rejects.toThrow(/CARD_NOT_IN_HAND/);
+
+    await t.mutation(api.games.act, {
+      token: TOKEN,
+      gameId,
+      expectedVersion: after.version,
+      action: { type: "commitTurn", plays: [], discard: after.hand[0]!.id },
+    });
+    const next = (await t.query(api.games.view, { token: TOKEN, gameId })).view;
+    expect(next.turn.seat).toBe(1);
+  });
+
+  it("a bot takes over the turn of a player who went offline", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    // The human never sent a heartbeat → offline. After the absence timeout a bot plays for them.
+    vi.advanceTimersByTime(61_000);
+    await t.finishInProgressScheduledFunctions();
+    await runBots(t);
+    const { seats, view } = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(seats[0]?.takenOver).toBe(true);
+    expect(view.version).toBeGreaterThan(3);
+
+    // Coming back hands the seat back.
+    await t.mutation(api.games.heartbeat, { token: TOKEN, gameId });
+    const back = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(back.seats[0]?.takenOver).toBe(false);
+  });
+});
