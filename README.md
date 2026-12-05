@@ -47,11 +47,6 @@ Backend (Convex production):
 npx convex deploy
 ```
 
-Frontend (Vercel, free plan):
-
-1. Import the GitHub repository in Vercel.
-2. In the Convex dashboard, open the production deployment → Settings → generate a **Production deploy key**.
-3. In Vercel → Project → Settings → Environment Variables, add `CONVEX_DEPLOY_KEY` with that key.
-4. Deploy. `vercel.json` runs `npx convex deploy --cmd 'pnpm build'`, which deploys the Convex functions and builds the site with the right `VITE_CONVEX_URL`.
+Frontend (Vercel, free plan): the project builds with `pnpm build` and needs one environment variable, `VITE_CONVEX_URL`, set to the production Convex URL (`https://perfect-giraffe-0.convex.cloud`). It is a public URL, not a secret. Backend changes are deployed separately with `pnpm deploy:backend`.
 
 `public/_redirects` covers Cloudflare Pages / Netlify if you prefer those (build command `pnpm build`, output `dist`, env `VITE_CONVEX_URL=https://<prod>.convex.cloud`).
