@@ -37,6 +37,8 @@ export type TurnController = {
   stagedPlays: Play[];
   hint: string;
   error: string | null;
+  /** Counts errors shown, so the same message twice still replays its shake. */
+  errorCount: number;
   busy: boolean;
   can: {
     draw: boolean;
@@ -87,7 +89,12 @@ export function useTurnController(
   const [selected, setSelected] = useState<ReadonlySet<CardId>>(new Set());
   const [staged, setStaged] = useState<Play[]>([]);
   const [mode, setMode] = useState<Mode>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorText] = useState<string | null>(null);
+  const [errorCount, setErrorCount] = useState(0);
+  const setError = (message: string | null) => {
+    setErrorText(message);
+    if (message) setErrorCount((n) => n + 1);
+  };
   const [busy, setBusy] = useState(false);
   const [goOutPending, setGoOutPending] = useState<Action | null>(null);
 
@@ -337,6 +344,7 @@ export function useTurnController(
     formsMeld,
     hint,
     error,
+    errorCount,
     busy,
     can,
     toggleCard,

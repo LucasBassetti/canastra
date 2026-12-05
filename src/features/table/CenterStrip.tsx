@@ -29,6 +29,10 @@ type CenterStripProps = {
   /** What to tap next, in a smaller line. */
   hint: string | null;
   error: string | null;
+  /** Bumps on every error, so repeating the same mistake still shakes. */
+  errorCount?: number;
+  /** Changes whenever the situation changes (new event, phase, mode): replays the slide-in. */
+  statusKey?: string;
   actions: StatusAction[];
   stock: PileTarget;
   pile: PileTarget;
@@ -64,6 +68,7 @@ export function CenterStrip(props: CenterStripProps) {
       >
         {/* When it's time to draw, the stock pulses and hops so it's the obvious next tap. */}
         <span
+          data-fly="stock"
           className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} ${props.pileFits ? "" : "draw-cue"}` : ""}`}
         >
           <PlayingCard card={null} size="pile" />
@@ -81,21 +86,30 @@ export function CenterStrip(props: CenterStripProps) {
         className="relative flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl bg-felt-950/55 px-3 py-2 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
       >
         {isMyTurn ? (
-          <span className="rounded-full bg-turn px-3.5 py-0.5 text-[18px] font-extrabold text-ink-black">
+          <span className="turn-pop rounded-full bg-turn px-3.5 py-0.5 text-[18px] font-extrabold text-ink-black">
             {t.table.yourTurn}
           </span>
         ) : (
-          <span className="flex max-w-full items-center gap-2 px-1 text-[17px] font-extrabold">
+          <span
+            key={props.waitingFor}
+            className="status-swap flex max-w-full items-center gap-2 px-1 text-[17px] font-extrabold"
+          >
             <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-turn" />
             <span className="line-clamp-2 text-balance">{props.waitingFor}</span>
           </span>
         )}
         {props.error ? (
-          <p role="alert" className="line-clamp-3 text-[15px] leading-snug font-semibold text-[#ffb4b4]">
+          // Keyed by message so the same error repeated shakes again.
+          <p
+            key={`${props.error}-${props.errorCount ?? 0}`}
+            role="alert"
+            className="shake line-clamp-3 text-[15px] leading-snug font-semibold text-[#ffb4b4]"
+          >
             {props.error}
           </p>
         ) : (
-          <>
+          // Re-keyed whenever the situation changes so the new text slides in.
+          <div key={props.statusKey} className="status-swap flex flex-col items-center gap-1">
             {props.detail && (
               <p className="line-clamp-2 text-[15px] leading-snug text-pretty text-white/90">
                 {props.detail}
@@ -104,7 +118,7 @@ export function CenterStrip(props: CenterStripProps) {
             {props.hint && (
               <p className="line-clamp-2 text-[13px] leading-snug text-pretty text-white/65">{props.hint}</p>
             )}
-          </>
+          </div>
         )}
         {props.actions.length > 0 && !wideActions && <ActionRow actions={props.actions} />}
       </section>
@@ -118,6 +132,7 @@ export function CenterStrip(props: CenterStripProps) {
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
         <span
+          data-fly="pile"
           className={`relative ${
             props.pileFits ? `${FIT_RING} pile-cue` : pile.enabled || pileDrop.fits ? TARGET_RING : ""
           } ${pileDrop.isOver ? "scale-[1.06]" : ""}`}

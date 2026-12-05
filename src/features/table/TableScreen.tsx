@@ -8,6 +8,7 @@ import { t } from "../../i18n/pt-BR";
 import { CardChip } from "../../ui/CardChip";
 import { PlayingCard } from "../../ui/PlayingCard";
 import { CenterStrip, type StatusAction } from "./CenterStrip";
+import { FlightLayer } from "./FlightLayer";
 import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
@@ -155,6 +156,7 @@ export function TableScreen({
         }}
       >
         <h1 className="sr-only">{t.appName}</h1>
+        <FlightLayer log={view.log} mySeat={view.seat} drawnCardId={view.turn.drawnCardId} hand={view.hand} />
 
         <TeamPanel
           animateNew={onScreen.current}
@@ -180,6 +182,8 @@ export function TableScreen({
           detail={detail}
           hint={c.isMyTurn && c.hint ? c.hint : null}
           error={c.error}
+          errorCount={c.errorCount}
+          statusKey={`${view.log.length}-${view.turn.seat}-${view.turn.phase}-${c.taking}-${c.selectedIds.size > 0}`}
           actions={actions}
           stock={{ enabled: c.can.draw, onPress: c.draw, label: t.table.stockButton(view.stockCount) }}
           pile={

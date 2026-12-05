@@ -112,7 +112,10 @@ export function TeamPanel({
           id={headingId}
           className={`shrink-0 rounded-full px-2.5 py-1 text-[16px] font-extrabold tabular-nums ${styles.title}`}
         >
-          {title} <span className="text-[18px]">{score}</span>
+          {title} {/* Keyed by score: a new round's score bumps once (not on first load). */}
+          <span key={score} className={`text-[18px] ${animateNew ? "score-bump" : ""}`}>
+            {score}
+          </span>
         </h2>
         <div className="flex min-w-0 flex-1 gap-1.5">
           {members.map((m) => (

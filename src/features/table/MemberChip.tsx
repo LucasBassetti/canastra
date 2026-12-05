@@ -5,6 +5,7 @@ import type { SeatViewModel } from "./types";
 export function MemberChip({ seat }: { seat: SeatViewModel }) {
   return (
     <div
+      data-seat={seat.seat}
       className={`flex min-w-0 items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 ${
         seat.isActive ? "bg-turn text-ink-black" : "bg-felt-950/60"
       }`}

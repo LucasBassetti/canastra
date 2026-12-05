@@ -1,5 +1,6 @@
 import { otherTeam, type RoundSummary, type TeamId, type TeamRoundScore } from "../../../engine/types";
 import { t } from "../../i18n/pt-BR";
+import { useCountUp } from "../../lib/useCountUp";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import type { SeatMeta } from "../table/types";
@@ -81,8 +82,18 @@ export function RoundSummaryDialog({ summary, myTeam, mySeat, seats, gameOver, o
             <th scope="row" className="py-2 text-left">
               {gameOver ? t.gameOver.finalScore : t.summary.score}
             </th>
-            <td className="text-right">{summary.scoresAfter[myTeam]}</td>
-            <td className="text-right">{summary.scoresAfter[them]}</td>
+            <td className="text-right">
+              <CountUp
+                to={summary.scoresAfter[myTeam]}
+                from={summary.scoresAfter[myTeam] - summary.teams[myTeam].total}
+              />
+            </td>
+            <td className="text-right">
+              <CountUp
+                to={summary.scoresAfter[them]}
+                from={summary.scoresAfter[them] - summary.teams[them].total}
+              />
+            </td>
           </tr>
         </tbody>
       </table>
@@ -99,4 +110,10 @@ export function RoundSummaryDialog({ summary, myTeam, mySeat, seats, gameOver, o
       </div>
     </Dialog>
   );
+}
+
+/** The new team score counts up from the old one, so the round's result reads as a change. */
+function CountUp({ from, to }: { from: number; to: number }) {
+  const value = useCountUp(from, to);
+  return <>{value}</>;
 }
