@@ -1,9 +1,45 @@
 import { type Card, cardPoints, locksDiscardPile } from "../engine/cards";
 import { arrangeMeld, isDirty } from "../engine/melds";
+import { resolveTakeDiscardPile } from "../engine/plays";
 import type { Play } from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { planNewMelds, planTake } from "./index";
 import { findCleanRuns } from "./runs";
+
+/**
+ * The bot lays every meld it can when opening through the pile. For a person's suggestion,
+ * keep the meld with the pile's card plus only the extra melds needed to reach the minimum
+ * (highest points first); the rest stays in hand for them to decide.
+ */
+function trimToOpening(view: PlayerView, plays: Play[], top: Card): Play[] {
+  if (view.opened[view.team] || plays.length <= 1) return plays;
+  const cardsOf = (play: Play) =>
+    play.cardIds.map((id) => [...view.hand, top].find((c) => c.id === id) as Card);
+  const withTop = plays.find((p) => p.cardIds.includes(top.id));
+  if (!withTop) return plays;
+  const extras = plays.filter((p) => p !== withTop).sort((a, b) => points(cardsOf(b)) - points(cardsOf(a)));
+  const need = view.openingMinimum[view.team];
+  const chosen = [withTop];
+  let total = points(cardsOf(withTop));
+  for (const extra of extras) {
+    if (total >= need) break;
+    chosen.push(extra);
+    total += points(cardsOf(extra));
+  }
+  let n = 0;
+  const ok = resolveTakeDiscardPile(
+    {
+      hand: view.hand,
+      melds: view.melds[view.team],
+      opened: false,
+      openingMinimum: need,
+      newMeldId: () => `s${n++}`,
+    },
+    view.discardPile,
+    chosen,
+  ).ok;
+  return ok ? chosen : plays;
+}
 
 /** What the top of the discard pile means for this player right now. */
 export type TakeAnalysis =
@@ -37,7 +73,7 @@ export function analyzeTake(view: PlayerView): TakeAnalysis {
   if (withTop.length === 0 && !extendsOurs) return { kind: "noFit" };
 
   const plays = planTake(view, top);
-  if (plays) return { kind: "fits", plays };
+  if (plays) return { kind: "fits", plays: trimToOpening(view, plays, top) };
   if (opened) return { kind: "blocked" };
 
   // Best opening we could reach: the run with the top card plus every other meld in hand.
