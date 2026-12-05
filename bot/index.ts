@@ -1,11 +1,18 @@
 import type { Card } from "../engine/cards";
 import { cardPoints, locksDiscardPile } from "../engine/cards";
 import { arrangeMeld, isCleanCanasta, isDirty, type Meld } from "../engine/melds";
-import { type PlayContext, resolveTakeDiscardPile, resolveTurnEnd } from "../engine/plays";
+import {
+  keepsACleanMeld,
+  type PlayContext,
+  resolvePlays,
+  resolveTakeDiscardPile,
+  resolveTurnEnd,
+} from "../engine/plays";
 import { hasCleanCanasta } from "../engine/scoring";
-import { type Action, nextSeat, otherTeam, type Play, teamOf } from "../engine/types";
+import { type Action, nextSeat, otherTeam, type Play } from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
+import { takeRisk } from "./knowledge";
 import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
 
 const LATE_GAME_STOCK = 15;
@@ -54,7 +61,7 @@ function chooseDraw(view: PlayerView): Action {
   return plays ? { type: "takeDiscardPile", plays } : { type: "drawFromStock" };
 }
 
-function planTake(view: PlayerView, top: Card): Play[] | null {
+export function planTake(view: PlayerView, top: Card): Play[] | null {
   const ctx = context(view);
   const opened = ctx.opened;
   const candidates: Play[][] = [];
@@ -69,7 +76,7 @@ function planTake(view: PlayerView, top: Card): Play[] | null {
     }
   }
 
-  const withTop = findCleanRuns([...view.hand, top]).find((run) => run.includes(top));
+  const withTop = findCleanRuns([top, ...view.hand]).find((run) => run.includes(top));
   if (withTop) {
     const first: Play = { type: "newMeld", cardIds: withTop.map((c) => c.id) };
     if (opened) candidates.push([first]);
@@ -89,7 +96,7 @@ function planTake(view: PlayerView, top: Card): Play[] | null {
 
 // ---------------------------------------------------------------- play phase
 
-function planNewMelds(hand: readonly Card[], allowWilds: boolean) {
+export function planNewMelds(hand: readonly Card[], allowWilds: boolean) {
   const plays: Play[] = [];
   let remaining = [...hand];
   for (const run of findCleanRuns(remaining)) {
@@ -119,11 +126,19 @@ function chooseCommit(view: PlayerView): Action {
   let plays: Play[] = [];
   let remaining = [...view.hand];
 
+  // Cards that would only grow a finished clean canasta. Growing it adds little; kept in hand
+  // they can start a separate meld and a second clean canasta (+500).
+  const heldForCanasta: Array<{ meldId: string; cards: Card[] }> = [];
+
   if (ctx.opened) {
     // 1. Extend our melds with natural cards.
     for (const meld of ctx.melds) {
       const ext = naturalExtensions(meld, remaining);
       if (ext.length === 0) continue;
+      if (isCleanCanasta(meld) && !lateGame) {
+        heldForCanasta.push({ meldId: meld.id, cards: ext });
+        continue;
+      }
       plays.push({ type: "extendMeld", meldId: meld.id, cardIds: ext.map((c) => c.id) });
       remaining = without(remaining, ext);
     }
@@ -144,10 +159,19 @@ function chooseCommit(view: PlayerView): Action {
 
   // 3. New melds: clean runs always. Wilds stay in hand (they block clean canastas) unless
   //    they are needed to open, it's late in the round, or they let us go out.
+  //    Before the team opens, keep the melds hidden and wait to open by taking the discard
+  //    pile (it brings many cards); open from hand only when waiting got risky.
   const needsOpening = !ctx.opened;
-  const fresh = planNewMelds(remaining, false);
-  plays.push(...fresh.plays);
-  remaining = fresh.remaining;
+  const opponentsCanGoOut = hasCleanCanasta(view.melds[otherTeam(team)]);
+  const mayOpenFromHand = lateGame || opponentsCanGoOut;
+  const fresh = needsOpening && !mayOpenFromHand ? { plays: [], remaining } : planNewMelds(remaining, false);
+  for (const play of fresh.plays) {
+    const cards = playCards([play], view.hand);
+    // A run one or two cards short of joining a team meld into a canasta waits for the gap.
+    if (!lateGame && joinsMeldIntoCanasta(cards, ctx.melds)) continue;
+    plays.push(play);
+    remaining = without(remaining, cards);
+  }
 
   const addDirtyRun = () => {
     const wild = remaining.find(isWildCard);
@@ -162,7 +186,7 @@ function chooseCommit(view: PlayerView): Action {
     return true;
   };
   if (needsOpening) {
-    while (points(playCards(plays, view.hand)) < ctx.openingMinimum && addDirtyRun()) {}
+    while (mayOpenFromHand && points(playCards(plays, view.hand)) < ctx.openingMinimum && addDirtyRun()) {}
   } else if (lateGame) {
     while (addDirtyRun()) {}
   } else if (teamHasClean) {
@@ -173,6 +197,30 @@ function chooseCommit(view: PlayerView): Action {
   if (needsOpening && points(playCards(plays, view.hand)) < ctx.openingMinimum) {
     plays = [];
     remaining = [...view.hand];
+  }
+
+  // The team must always keep a clean meld on the table: drop wild plays that break that.
+  const afterPlays = resolvePlays(context(view), plays);
+  if (afterPlays.ok && !keepsACleanMeld(afterPlays.value.melds)) {
+    const usesWild = (p: Play) => playCards([p], view.hand).some(isWildCard);
+    remaining.push(...playCards(plays.filter(usesWild), view.hand));
+    plays = plays.filter((p) => !usesWild(p));
+  }
+  if (needsOpening && points(playCards(plays, view.hand)) < ctx.openingMinimum) {
+    plays = [];
+    remaining = [...view.hand];
+  }
+
+  // Still grow the canasta when that empties the hand enough to go out.
+  const stillHeld = heldForCanasta
+    .map((h) => ({ ...h, cards: h.cards.filter((c) => remaining.includes(c)) }))
+    .filter((h) => h.cards.length > 0);
+  const heldCount = stillHeld.reduce((n, h) => n + h.cards.length, 0);
+  if (heldCount > 0 && remaining.length - heldCount <= 1) {
+    for (const h of stillHeld) {
+      plays.push({ type: "extendMeld", meldId: h.meldId, cardIds: h.cards.map((c) => c.id) });
+      remaining = without(remaining, h.cards);
+    }
   }
 
   // 4. Never strand an empty hand without a clean canasta; go out when we can.
@@ -200,15 +248,12 @@ function chooseCommit(view: PlayerView): Action {
   }
 
   // 5. Discard.
-  const opponents = otherTeam(team);
   const next = nextSeat(view.seat);
   const discard = chooseDiscard({
     hand: remaining,
     ownMelds: ctx.melds,
-    opponentMelds: view.melds[opponents],
-    nextPlayerDiscards: view.log.flatMap((e) => (e.type === "discarded" && e.seat === next ? [e.card] : [])),
     pileSize: view.discardPile.length + 1,
-    nextPlayerTeamOpened: view.opened[teamOf(next)],
+    takeRisk: (card) => takeRisk(view, card, next),
   });
 
   const action: Action = { type: "commitTurn", plays, discard: discard.id };
@@ -216,18 +261,42 @@ function chooseCommit(view: PlayerView): Action {
   return fallbackCommit(view);
 }
 
+/** Cards a run needs to connect with a meld of the same suit, or null if it can't. */
+function gapToMeld(run: readonly Card[], meld: Meld): number | null {
+  const arranged = arrangeMeld(run);
+  if (!arranged || arranged.suit !== meld.suit) return null;
+  const runMin = arranged.slots[0]?.position ?? 0;
+  const runMax = arranged.slots.at(-1)?.position ?? 0;
+  const meldMin = meld.slots[0]?.position ?? 0;
+  const meldMax = meld.slots.at(-1)?.position ?? 0;
+  if (runMin > meldMax) return runMin - meldMax - 1;
+  if (meldMin > runMax) return meldMin - runMax - 1;
+  return null; // overlapping ranges can't join
+}
+
+const MAX_GAP_TO_WAIT_FOR = 2;
+
+/**
+ * True when laying `run` as its own meld would waste it: it sits one or two cards away from a
+ * team meld of the same suit and, once the gap is filled, the two together would be a canasta.
+ */
+function joinsMeldIntoCanasta(run: readonly Card[], melds: readonly Meld[]): boolean {
+  return melds.some((meld) => {
+    const gap = gapToMeld(run, meld);
+    return gap !== null && gap > 0 && gap <= MAX_GAP_TO_WAIT_FOR && run.length + meld.slots.length + gap >= 7;
+  });
+}
+
 /** Always-legal fallback: no plays, discard the least useful card. */
 function fallbackCommit(view: PlayerView): Action {
+  const next = nextSeat(view.seat);
   const discard = chooseDiscard({
     hand: view.hand,
     ownMelds: view.melds[view.team],
-    opponentMelds: view.melds[otherTeam(view.team)],
-    nextPlayerDiscards: [],
     pileSize: view.discardPile.length + 1,
-    nextPlayerTeamOpened: true,
+    takeRisk: (card) => takeRisk(view, card, next),
   });
   return { type: "commitTurn", plays: [], discard: discard.id };
 }
 
-export const _internal = { planTake, planNewMelds, isCleanCanasta } satisfies Record<string, unknown>;
 export type { Meld };

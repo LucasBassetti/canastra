@@ -29,6 +29,8 @@ const sum = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c)
 
 /**
  * Longest clean runs available in a hand, per suit. Each card is used at most once.
+ * When both copies of a card are present, the one listed first is used, so callers put a
+ * card that must be in the run (the discard pile's top) first.
  * Returns card groups that `arrangeMeld` accepts as clean.
  */
 export function findCleanRuns(hand: readonly Card[]): Card[][] {
