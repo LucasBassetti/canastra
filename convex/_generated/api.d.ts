@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as devTools from "../devTools.js";
 import type * as games from "../games.js";
 import type * as lib from "../lib.js";
 import type * as players from "../players.js";
@@ -21,6 +22,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  devTools: typeof devTools;
   games: typeof games;
   lib: typeof lib;
   players: typeof players;
