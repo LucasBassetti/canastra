@@ -3,7 +3,9 @@ import type { Card } from "../../../engine/cards";
 export type TeamSide = "us" | "them";
 
 export type SeatViewModel = {
+  seat: number;
   name: string;
+  isMe: boolean;
   isBot: boolean;
   takenOver: boolean;
   team: TeamSide;

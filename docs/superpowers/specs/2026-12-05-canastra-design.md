@@ -170,6 +170,12 @@ Rule-based with search, no ML, runs inside a Convex mutation in milliseconds.
 - Generate candidate plans for the turn: draw source (stock vs discard pile), sets of melds/extensions/wild moves, discard choice.
 - Score each resulting position: table points, canasta bonuses, progress toward a clean canasta, points left in hand, go-out availability, and discard risk (probability the card lets the opponent take the pile; locked cards = zero risk).
 - Memory from the public log: cards each player took from the discard pile and discarded.
+- Discard risk: counts visible copies (own hand, every meld, discard pile) and the cards the next player is known to hold (picked up from the pile) to estimate the chance a discard lets them take the pile.
+- Safe discards (2, joker, black 3 lock the pile) are kept in reserve and spent when every other discard is risky, not at the start of the round.
+- A finished clean canasta is not grown: cards that would only extend it are kept to start a separate meld (a second clean canasta is worth +500), unless it's late in the round or extending lets the bot go out.
+- The team always keeps at least one clean meld on the table (REGRAS §4.1).
+- A run in hand that is one or two cards short of joining a team meld of the same suit into a canasta (7+) is held, waiting for the gap, instead of being laid as a separate meld (melds never merge). Late in the round it is laid anyway.
+- Opening: before the team opens, the bot keeps its melds in hand and waits to open by taking the discard pile. It opens from hand only late in the round (stock ≤ 15) or when the other team already has a clean canasta. This beat the open-as-soon-as-possible version in 64.8% of 400 simulated games.
 - Go-out policy: go out when it wins the round by a margin; hold when the opponent has no clean canasta and holding is safe.
 - Tuning loop in `sim/`: thousands of bot-vs-bot games; each new version must beat the previous one and a greedy baseline.
 
@@ -186,19 +192,29 @@ Rule-based with search, no ML, runs inside a Convex mutation in milliseconds.
 
 ### 8.2 Table layout (portrait)
 
-Reference: the screenshot provided by Lucas (genre-standard layout). Visual design is original.
+Reference: the screenshot provided by Lucas (genre-standard layout), reworked after playtesting so teams and turns read at a glance. Visual design is original.
 
-- Green felt background. Top half: opponents' melds; bottom half: our melds. Score chips "Eles" / "Nós" on each half.
-- Partner avatar top, opponents left/right, self bottom-left. Team colors (blue = us, red = them). Active player gets a highlighted border.
-- Center strip: stock (with count) and discard pile (labelled "LIXO", lock indicator when top is 2/joker/black 3).
-- Melds: overlapping cards showing the corner index; last card fully visible; ribbon "LIMPA"/"SUJA" when canasta. Tap a meld to enlarge it.
-- Hand: bottom, up to 2 rows, larger than the reference, auto-sorted by suit and run. Selected cards lift.
-- Action bar: big labelled buttons that only appear when valid ("Comprar", "Pegar lixo", "Baixar", "Descartar", "Desfazer"). "Sua vez" banner and a one-line hint ("Precisa de 80 pontos pra abrir").
+- Two team panels: "Eles" on top (red) and "Nós" below (blue). Each header shows the score and a chip per player (name, card count). Melds sit inside their team's panel, so ownership is never ambiguous. Panels size from their content, so an empty side yields space.
+- Center strip between the panels: menu, stock (with count), turn banner ("SUA VEZ" or "Vez de José" plus the last public event), discard pile (with count and a lock badge when the top is a 2, joker or black 3).
+- The active player's chip turns yellow and reads "jogando"; on my turn the hand gets a yellow frame.
+- Bots are numbered ("Robô 1", "Robô 2") so turn messages name a specific seat.
+- Melds: overlapping cards showing the corner index; last card fully visible; ribbon "LIMPA"/"SUJA" when canasta.
+- Hand: bottom, up to 2 rows, auto-sorted by suit and run. Selected cards lift and turn blue.
 - Classic 2-color deck by default; 4-color deck in settings.
 
 ### 8.3 Interaction
 
-Tap-only, no drag. Select cards → tap action or tap target meld. The turn's plays are staged locally (validated by the engine in the browser) with free undo, then sent once in `commitTurn`. Going out asks for confirmation.
+Tap targets instead of an action bar (no drag, which is hard for older hands):
+
+- Draw: tap the stock. Take the pile: tap the discard pile, build a clean meld with its top card, then "Pegar o lixo".
+- Discard: select one card, tap the discard pile.
+- Lay down: select 3+ cards, tap "+ Novo jogo" in our panel. Add to a meld: select cards, tap one of our melds (they get a white outline while cards are selected).
+- A one-line hint says what to do next; the footer only shows buttons that apply right now (Desfazer, Cancelar, Pegar o lixo, Bater, Trocar a carta comprada). Going out asks for confirmation.
+- Plays are staged locally (validated by the engine in the browser) and sent once per turn.
+- The discard pile shows a verdict as soon as someone discards: "Encaixa", "Faltam N" (fits but the opening minimum isn't reachable) or "Não encaixa". Tapping a pile that fits pre-stages a legal take the player can confirm or undo.
+- The hand can be rearranged by dragging (also off-turn). Adjacent cards that form a valid run in the player's order are marked with a shared color and listed with their points ("Na mão: 30 pts · 40 pts", plus the opening total while the team hasn't opened). Where the player puts a 2, joker or ace decides which meld it counts for. "Organizar" restores the automatic order.
+- Cards added to any meld (by anyone) slide in and keep a yellow outline for ~1.5s; with reduced motion only the outline shows. Melds already on the table when it opens don't animate.
+- The card just drawn from the stock is marked "nova" and shown in the center ("Você comprou").
 
 ### 8.4 Accessibility targets
 

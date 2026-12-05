@@ -8,15 +8,19 @@ const VARIANTS: Record<Variant, string> = {
   ghost: "text-white underline underline-offset-4",
 };
 
-export function Button({
-  variant = "primary",
-  className = "",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  /** Stretches to the container width (default). Set false to size to the label. */
+  block?: boolean;
+};
+
+export function Button({ variant = "primary", block = true, className = "", ...props }: ButtonProps) {
   return (
     <button
       type="button"
-      className={`min-h-[56px] w-full rounded-2xl px-5 text-[20px] font-bold disabled:cursor-not-allowed disabled:opacity-45 ${VARIANTS[variant]} ${className}`}
+      className={`min-h-[56px] rounded-2xl px-5 text-[20px] font-bold transition-[scale] duration-150 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45 ${
+        block ? "w-full" : ""
+      } ${VARIANTS[variant]} ${className}`}
       {...props}
     />
   );

@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+
+// Runs against the Convex dev deployment in .env.local.
+test.setTimeout(60_000);
+
+const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+
+test("a guest chooses to play against the host", async ({ browser }) => {
+  const hostCtx = await browser.newContext(phone);
+  const host = await hostCtx.newPage();
+  await host.goto("/");
+  await host.getByLabel("Como você se chama?").fill("Ana");
+  await host.getByRole("button", { name: "Continuar" }).click();
+  await host.screenshot({ path: ".context/screenshots/home-390.png" });
+  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
+  await host.getByRole("button", { name: "Completar com robôs" }).click();
+  await expect(host.getByText("4 de 4 lugares ocupados")).toBeVisible();
+  const url = host.url();
+
+  const guestCtx = await browser.newContext(phone);
+  const guest = await guestCtx.newPage();
+  await guest.goto(url);
+  await guest.getByLabel("Como você se chama?").fill("Beto");
+  await guest.getByRole("button", { name: "Continuar" }).click();
+  await expect(guest.getByRole("heading", { name: "Ana te chamou pra jogar" })).toBeVisible();
+  await guest.screenshot({ path: ".context/screenshots/choose-side-390.png" });
+  await guest.getByRole("button", { name: /Jogar contra Ana/ }).click();
+
+  // The guest replaced a bot on the rival team; the host still sees a full table.
+  await expect(guest.getByText(/Esperando Ana começar/)).toBeVisible();
+  await expect(host.getByText("Beto")).toBeVisible();
+  await expect(host.getByText("4 de 4 lugares ocupados")).toBeVisible();
+  await host.screenshot({ path: ".context/screenshots/lobby-host-390.png" });
+  await guest.screenshot({ path: ".context/screenshots/lobby-guest-390.png" });
+
+  await hostCtx.close();
+  await guestCtx.close();
+});
+
+test("the lobby never scrolls sideways", async ({ browser }) => {
+  for (const width of [360, 390]) {
+    const page = await browser.newPage({ ...phone, viewport: { width, height: 780 } });
+    await page.goto("/");
+    await page.getByLabel("Como você se chama?").fill("Ana");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Criar mesa" }).click();
+    await expect(page.getByRole("button", { name: "Completar com robôs" })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    await page.screenshot({ path: `.context/screenshots/lobby-empty-${width}.png` });
+    await page.close();
+  }
+});

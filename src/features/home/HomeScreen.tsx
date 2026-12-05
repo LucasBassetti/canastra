@@ -6,6 +6,7 @@ import { t } from "../../i18n/pt-BR";
 import { errorMessage } from "../../lib/errors";
 import { getSavedName, getToken, saveName } from "../../lib/session";
 import { Button } from "../../ui/Button";
+import { Panel } from "../../ui/Panel";
 import { Screen } from "../../ui/Screen";
 
 const inputClass =
@@ -92,68 +93,110 @@ export function HomeScreen() {
 
   return (
     <Screen>
-      <header className="flex flex-col items-center gap-2 pt-4 text-center">
-        <h1 className="text-[40px] font-extrabold tracking-tight">{t.home.title}</h1>
-        <p className="text-[19px] text-white/85">{t.home.subtitle}</p>
+      <header className="flex flex-col items-center gap-3 pt-6 text-center">
+        <img src="/icon.svg" alt="" className="size-20 rounded-[22px] shadow-[0_10px_30px_rgb(0_0_0/0.35)]" />
+        <h1 className="text-[38px] leading-none font-extrabold tracking-tight">{t.home.title}</h1>
+        <p className="max-w-[30ch] text-[18px] text-balance text-white/80">{t.home.subtitle}</p>
       </header>
 
       {editingName ? (
-        <NameForm
-          onDone={(n) => {
-            setName(n);
-            setEditingName(false);
-          }}
-        />
+        <Panel>
+          <NameForm
+            onDone={(n) => {
+              setName(n);
+              setEditingName(false);
+            }}
+          />
+        </Panel>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[24px] font-bold">{t.home.hello(name)}</p>
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-us-strong text-[22px] font-extrabold"
+            >
+              {name.slice(0, 1).toUpperCase()}
+            </span>
+            <p className="min-w-0 flex-1 truncate text-[24px] font-bold">{t.home.hello(name)}</p>
             <button
               type="button"
               onClick={() => setEditingName(true)}
-              className="min-h-[44px] px-2 text-[17px] underline underline-offset-4"
+              className="min-h-[44px] shrink-0 px-1 text-[16px] text-white/75 underline underline-offset-4"
             >
               {t.home.changeName}
             </button>
           </div>
 
-          <Button onClick={create} disabled={busy}>
-            {t.home.createRoom}
-          </Button>
-
-          <form onSubmit={join} className="flex flex-col gap-3 rounded-3xl bg-felt-950/40 p-4" noValidate>
-            <h2 className="text-[20px] font-bold">{t.home.joinTitle}</h2>
-            <label htmlFor="room-code" className="text-[17px] text-white/85">
-              {t.home.codeLabel}
-            </label>
-            <input
-              id="room-code"
-              name="code"
-              autoComplete="off"
-              autoCapitalize="characters"
-              inputMode="text"
-              maxLength={4}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="ABCD"
-              className={`${inputClass} text-center font-mono text-[30px] tracking-[0.3em]`}
-            />
-            <Button type="submit" variant="secondary">
-              {t.home.join}
+          <Panel className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-[21px] font-extrabold">{t.home.newTable}</h2>
+              <p className="text-[16px] text-white/70">{t.home.newTableHint}</p>
+            </div>
+            <Button onClick={create} disabled={busy}>
+              {t.home.createRoom}
             </Button>
-          </form>
+          </Panel>
+
+          <Panel>
+            <form onSubmit={join} className="flex flex-col gap-4" noValidate>
+              <div>
+                <h2 className="text-[21px] font-extrabold">{t.home.joinTitle}</h2>
+                <p id="room-code-hint" className="text-[16px] text-white/70">
+                  {t.home.joinHint}
+                </p>
+              </div>
+              <label htmlFor="room-code" className="sr-only">
+                {t.home.codeLabel}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="room-code"
+                  name="code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  inputMode="text"
+                  maxLength={4}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                  placeholder="ABCD"
+                  aria-describedby="room-code-hint"
+                  className={`${inputClass} min-w-0 flex-1 text-center font-mono text-[28px] tracking-[0.35em] uppercase`}
+                />
+                <Button type="submit" variant="secondary" block={false} className="shrink-0 px-6">
+                  {t.home.join}
+                </Button>
+              </div>
+            </form>
+          </Panel>
 
           {error && (
             <p role="alert" className="text-center text-[17px] font-semibold text-[#ffb4b4]">
               {error}
             </p>
           )}
-
-          <Link to="/instalar" className="mt-auto py-3 text-center text-[18px] underline underline-offset-4">
-            {t.home.install}
-          </Link>
         </>
       )}
+
+      <Link
+        to="/instalar"
+        className="mt-auto flex items-center justify-center gap-2 py-3 text-[17px] text-white/80 underline underline-offset-4"
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="6" y="2" width="12" height="20" rx="3" />
+          <path d="M11 18h2" />
+        </svg>
+        {t.home.install}
+      </Link>
     </Screen>
   );
 }

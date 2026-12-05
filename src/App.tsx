@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { GameScreen } from "./features/game/GameScreen";
@@ -7,11 +7,25 @@ import { InstallScreen } from "./features/install/InstallScreen";
 import { RoomScreen } from "./features/room/RoomScreen";
 import { t } from "./i18n/pt-BR";
 
+const TablePreview = import.meta.env.DEV ? lazy(() => import("./features/dev/TablePreview")) : null;
+
 const router = createBrowserRouter([
   { path: "/", element: <HomeScreen /> },
   { path: "/sala/:code", element: <RoomScreen /> },
   { path: "/jogo/:gameId", element: <GameScreen /> },
   { path: "/instalar", element: <InstallScreen /> },
+  ...(TablePreview
+    ? [
+        {
+          path: "/dev/mesa",
+          element: (
+            <Suspense>
+              <TablePreview />
+            </Suspense>
+          ),
+        },
+      ]
+    : []),
   { path: "*", element: <HomeScreen /> },
 ]);
 
