@@ -16,9 +16,19 @@ describe("bot opening strategy", () => {
   });
 
   it("opens by taking the discard pile when the top card fits a clean run", () => {
-    const state = setupGame({ hands: { 1: OPENING_HAND }, pile: "D9 HQ", stock: longStock });
+    const state = setupGame({ hands: { 1: OPENING_HAND }, pile: "D9 C3 D8 S3 DK HQ", stock: longStock });
     const action = chooseAction(projectView(state, 1));
     expect(action.type).toBe("takeDiscardPile");
+  });
+
+  it("waits for the pile to grow before opening through it early in the round", () => {
+    const state = setupGame({ hands: { 1: OPENING_HAND }, pile: "D9 HQ", stock: longStock });
+    expect(chooseAction(projectView(state, 1)).type).toBe("drawFromStock");
+  });
+
+  it("takes a small pile when the stock is running out", () => {
+    const state = setupGame({ hands: { 1: OPENING_HAND }, pile: "D9 HQ", stock: "S4 S5 S6" });
+    expect(chooseAction(projectView(state, 1)).type).toBe("takeDiscardPile");
   });
 
   it("opens from hand when the stock is running out", () => {

@@ -3,7 +3,7 @@ import { createGame } from "../engine/game";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { scheduleNextStep } from "./games";
-import { requirePlayer, roomByCode, seatOfPlayer } from "./lib";
+import { requirePlayer, roomByCode, seatOfPlayer, touchPresence } from "./lib";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: easy to read aloud
 const CODE_LENGTH = 4;
@@ -160,6 +160,8 @@ export const start = mutation({
     requireHost(room, player);
     requireLobby(room);
     if (room.seats.some((s) => s.kind === "empty")) throw new ConvexError({ code: "SEATS_EMPTY" });
+    // The host is here now: bots must not see an empty table and pause on the first turn.
+    await touchPresence(ctx, player._id);
 
     const seed = `${room.code}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
     const state = createGame(seed);

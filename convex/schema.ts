@@ -35,6 +35,11 @@ export default defineSchema({
      * Only valid for the game version it was made at; any committed action clears it.
      */
     draft: v.optional(v.object({ seat: v.number(), version: v.number(), plays: v.array(playValidator) })),
+    /**
+     * Set when a bot's turn comes up and no person at the table is online: bots stop instead of
+     * playing an abandoned game forever. The next heartbeat from a seated player resumes it.
+     */
+    paused: v.optional(v.boolean()),
   }),
 
   gameActions: defineTable({

@@ -18,4 +18,16 @@ export function getToken(): string {
 }
 
 export const getSavedName = (): string => localStorage.getItem(NAME_KEY) ?? "";
-export const saveName = (name: string) => localStorage.setItem(NAME_KEY, name);
+
+export function saveName(name: string) {
+  localStorage.setItem(NAME_KEY, name);
+  keepStorage();
+}
+
+/**
+ * Asks the browser not to clear this site's storage (name and device token) when space runs low.
+ * Installed apps usually get it; elsewhere it's a hint the browser may ignore.
+ */
+export function keepStorage() {
+  void navigator.storage?.persist?.().catch(() => false);
+}
