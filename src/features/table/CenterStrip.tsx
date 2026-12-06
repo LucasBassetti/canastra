@@ -53,6 +53,8 @@ export function CenterStrip(props: CenterStripProps) {
   const visiblePile = taking ? discardPile.slice(0, -1) : discardPile;
   const pileDrop = useDropTarget(DROP_PILE, props.pileDroppable ?? false);
   const top = visiblePile.at(-1) ?? null;
+  // Up to two cards under the top one, drawn as edges peeking above it.
+  const under = visiblePile.slice(-3, -1);
 
   // A big call to action (Pegar lixo, Bater) gets its own full-width row under the strip:
   // the status panel is too narrow for it on small phones.
@@ -131,9 +133,11 @@ export function CenterStrip(props: CenterStripProps) {
         aria-label={pile.label}
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
+        {/* A straight stack: cards underneath show as thin edges on top, so the ring around
+            the pile is a clean rectangle (a tilted card used to poke out of it). */}
         <span
           data-fly="pile"
-          className={`relative ${
+          className={`relative block rounded-[10px] ${under.length === 2 ? "pt-[8px]" : under.length === 1 ? "pt-[4px]" : ""} ${
             props.pileFits ? `${FIT_RING} pile-cue` : pile.enabled || pileDrop.fits ? TARGET_RING : ""
           } ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
         >
@@ -141,13 +145,18 @@ export function CenterStrip(props: CenterStripProps) {
             <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
           ) : (
             <>
-              {visiblePile.length > 1 && (
-                <span aria-hidden="true" className="absolute top-0 left-0 -translate-x-[6px] rotate-[-7deg]">
-                  <PlayingCard card={visiblePile.at(-2) ?? null} size="pile" />
+              {under.map((card, i) => (
+                <span
+                  key={card.id}
+                  aria-hidden="true"
+                  className="absolute left-0 brightness-[0.82]"
+                  style={{ top: `${i * 4}px` }}
+                >
+                  <PlayingCard card={card} size="pile" />
                 </span>
-              )}
+              ))}
               {/* Keyed by card so a newly discarded card that fits replays the pop. */}
-              <span key={top.id} className={`block ${props.pileFits ? "pile-pop" : ""}`}>
+              <span key={top.id} className={`relative block ${props.pileFits ? "pile-pop" : ""}`}>
                 <PlayingCard card={top} size="pile" />
               </span>
             </>
