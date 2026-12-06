@@ -176,14 +176,24 @@ export const heartbeat = mutation({
     await touchPresence(ctx, player._id);
     const { game, room, state } = await loadGame(ctx, gameId);
     const seat = seatOfPlayer(room, player._id);
-    if (seat === -1 || !game.takeover[seat]) return;
+    if (seat === -1 || (!game.takeover[seat] && !game.paused)) return;
+    const tookBack = game.takeover[seat] === true;
     const takeover = game.takeover.map((t, i) => (i === seat ? false : t));
-    await ctx.db.patch(game._id, { takeover });
-    if (state.status === "playing" && state.round.turnSeat === seat) {
-      await scheduleNextStep(ctx, { ...game, takeover }, room);
+    await ctx.db.patch(game._id, { takeover, paused: false });
+    // Resume a paused table, or hand the turn back to the player who just returned.
+    if (state.status === "playing" && (game.paused || (tookBack && state.round.turnSeat === seat))) {
+      await scheduleNextStep(ctx, { ...game, takeover, paused: false }, room);
     }
   },
 });
+
+/** Whether any person seated at the table has been seen recently. */
+async function anyoneOnline(ctx: MutationCtx, room: Doc<"rooms">): Promise<boolean> {
+  for (const slot of room.seats) {
+    if (slot.kind === "human" && (await isOnline(ctx, slot.playerId))) return true;
+  }
+  return false;
+}
 
 export const botTurn = internalMutation({
   args: { gameId: v.id("games"), seat: v.number(), version: v.number() },
@@ -191,6 +201,10 @@ export const botTurn = internalMutation({
     const { game, room, state } = await loadGame(ctx, gameId);
     if (game.version !== version || state.status !== "playing" || state.round.turnSeat !== seat) return;
     if (room.seats[seat]?.kind !== "bot" && !game.takeover[seat]) return;
+    if (!(await anyoneOnline(ctx, room))) {
+      await ctx.db.patch(game._id, { paused: true });
+      return;
+    }
 
     const view = projectView(state, seat as Seat);
     let action = chooseAction(view);

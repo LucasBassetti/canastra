@@ -128,6 +128,29 @@ describe("games", () => {
   });
 });
 
+describe("abandoned tables", () => {
+  it("bots stop when no person is online and resume when someone comes back", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    // Nobody online for a while: the absence check hands the seat to a bot, which finds an
+    // empty table and pauses instead of playing on forever.
+    vi.advanceTimersByTime(61_000);
+    await t.finishInProgressScheduledFunctions();
+    await runBots(t);
+    const paused = await t.query(api.games.view, { token: TOKEN, gameId });
+    await runBots(t);
+    await runBots(t);
+    const still = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(still.view.version).toBe(paused.view.version);
+
+    // The player comes back: the seat is theirs again and the turn is waiting for them.
+    await t.mutation(api.games.heartbeat, { token: TOKEN, gameId });
+    const back = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(back.seats[0]?.takenOver).toBe(false);
+    expect(back.view.turn.seat).toBe(0);
+  });
+});
+
 describe("choosing a side", () => {
   async function hostWithBots() {
     const t = convexTest(schema, modules);
