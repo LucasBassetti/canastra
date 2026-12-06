@@ -18,6 +18,7 @@ import { TableScreen } from "../table/TableScreen";
 import type { SeatMeta, TableDraft } from "../table/types";
 import { useTurnController } from "../table/useTurnController";
 import { describeEvent } from "./eventText";
+import { JoinRoomByLink } from "./JoinRoomByLink";
 import { RoundSummaryDialog } from "./RoundSummaryDialog";
 import { useShareDraft } from "./useShareDraft";
 
@@ -139,6 +140,10 @@ function GameTable({
           <Button variant="secondary" onClick={() => setMenuOpen(false)}>
             {t.table.closeMenu}
           </Button>
+          <Button variant="secondary" onClick={() => window.location.reload()}>
+            {t.menu.reload}
+          </Button>
+          <JoinRoomByLink onDone={() => setMenuOpen(false)} />
           <Button variant="ghost" onClick={() => navigate("/")}>
             {t.table.leaveGame}
           </Button>

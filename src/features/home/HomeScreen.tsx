@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import { t } from "../../i18n/pt-BR";
 import { errorMessage } from "../../lib/errors";
+import { parseRoomCode } from "../../lib/roomCode";
 import { getSavedName, getToken, saveName } from "../../lib/session";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
@@ -155,9 +156,17 @@ export function HomeScreen() {
                   autoComplete="off"
                   autoCapitalize="characters"
                   inputMode="text"
-                  maxLength={4}
                   value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                  // Pasting the whole invite link (or the WhatsApp message) keeps just the code.
+                  onChange={(e) =>
+                    setCode(
+                      parseRoomCode(e.target.value) ??
+                        e.target.value
+                          .toUpperCase()
+                          .replace(/[^A-Z]/g, "")
+                          .slice(0, 4),
+                    )
+                  }
                   placeholder="ABCD"
                   aria-describedby="room-code-hint"
                   className={`${inputClass} min-w-0 flex-1 text-center font-mono text-[28px] tracking-[0.35em] uppercase`}

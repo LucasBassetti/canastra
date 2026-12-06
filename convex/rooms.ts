@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { createGame } from "../engine/game";
+import type { GameState } from "../engine/types";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { scheduleNextStep } from "./games";
@@ -82,6 +83,38 @@ export const join = mutation({
     seats[seat] = { kind: "human", playerId: player._id };
     await ctx.db.patch(room._id, { seats });
     return room.code;
+  },
+});
+
+/**
+ * A person joins a game in progress by taking a bot's seat: they get that bot's hand and play
+ * from the next decision on. A paused table (nobody was online) resumes.
+ */
+export const replaceBot = mutation({
+  args: { token: v.string(), code: v.string(), seat: v.number() },
+  handler: async (ctx, { token, code, seat }) => {
+    const player = await requirePlayer(ctx, token);
+    const room = await roomByCode(ctx, code);
+    if (room.status !== "playing" || !room.gameId) throw new ConvexError({ code: "ROOM_NOT_PLAYING" });
+    if (seatOfPlayer(room, player._id) !== -1) return room.gameId;
+    if (room.seats[seat]?.kind !== "bot") throw new ConvexError({ code: "SEAT_TAKEN" });
+
+    const seats = [...room.seats];
+    seats[seat] = { kind: "human", playerId: player._id };
+    await ctx.db.patch(room._id, { seats });
+    await touchPresence(ctx, player._id);
+
+    const game = await ctx.db.get(room.gameId);
+    if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
+    const takeover = game.takeover.map((t, i) => (i === seat ? false : t));
+    await ctx.db.patch(game._id, { takeover, paused: false });
+    // A bot turn already scheduled for this seat now does nothing; schedule what comes next
+    // (their absence check if it's their turn, or the next bot turn if the table was paused).
+    const state = game.state as GameState;
+    if (state.status === "playing" && (game.paused || state.round.turnSeat === seat)) {
+      await scheduleNextStep(ctx, { ...game, takeover, paused: false }, { ...room, seats });
+    }
+    return room.gameId;
   },
 });
 

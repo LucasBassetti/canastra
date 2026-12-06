@@ -128,6 +128,29 @@ describe("games", () => {
   });
 });
 
+describe("joining a game in progress", () => {
+  it("a person takes a bot's seat and its hand, and the turn waits for them", async () => {
+    const { t, code, gameId } = await setupRoomWithBots();
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    // Seat 1 (a bot, rival of the host) starts the round: Beto takes it before it plays.
+    const joined = await t.mutation(api.rooms.replaceBot, { token: TOKEN_2, code, seat: 1 });
+    expect(joined).toBe(gameId);
+    await runBots(t);
+    const { view, seats } = await t.query(api.games.view, { token: TOKEN_2, gameId });
+    expect(view.seat).toBe(1);
+    expect(view.hand).toHaveLength(15);
+    expect(view.turn.seat).toBe(1);
+    expect(view.version).toBe(0);
+    expect(seats[1]?.name).toBe("Beto");
+
+    // Only bot seats can be taken.
+    await t.mutation(api.players.upsert, { token: "token-third-000000003", name: "Caio" });
+    await expect(
+      t.mutation(api.rooms.replaceBot, { token: "token-third-000000003", code, seat: 0 }),
+    ).rejects.toThrow(/SEAT_TAKEN/);
+  });
+});
+
 describe("abandoned tables", () => {
   it("bots stop when no person is online and resume when someone comes back", async () => {
     const { t, gameId } = await setupRoomWithBots();
