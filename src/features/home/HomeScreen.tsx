@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import { t } from "../../i18n/pt-BR";
 import { errorMessage } from "../../lib/errors";
+import { isStandalone } from "../../lib/installPrompt";
 import { parseRoomCode } from "../../lib/roomCode";
 import { getSavedName, getToken, saveName } from "../../lib/session";
 import { Button } from "../../ui/Button";
@@ -186,26 +187,29 @@ export function HomeScreen() {
         </>
       )}
 
-      <Link
-        to="/instalar"
-        className="mt-auto flex items-center justify-center gap-2 py-3 text-[17px] text-white/80 underline underline-offset-4"
-      >
-        <svg
-          aria-hidden="true"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      {/* Already opened from the home screen: no need to offer installing it. */}
+      {!isStandalone() && (
+        <Link
+          to="/instalar"
+          className="mt-auto flex items-center justify-center gap-2 py-3 text-[17px] text-white/80 underline underline-offset-4"
         >
-          <rect x="6" y="2" width="12" height="20" rx="3" />
-          <path d="M11 18h2" />
-        </svg>
-        {t.home.install}
-      </Link>
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="6" y="2" width="12" height="20" rx="3" />
+            <path d="M11 18h2" />
+          </svg>
+          {t.home.install}
+        </Link>
+      )}
     </Screen>
   );
 }
