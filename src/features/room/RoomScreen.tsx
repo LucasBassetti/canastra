@@ -115,7 +115,7 @@ function ChooseSide({ room }: { room: RoomInfo }) {
   };
 
   return (
-    <Screen>
+    <Screen dense>
       <header className="flex flex-col items-center gap-1 pt-4 text-center">
         <p className="text-[15px] font-semibold uppercase tracking-wide text-white/65">
           {t.room.title(room.code)}
@@ -153,7 +153,12 @@ function ChooseSide({ room }: { room: RoomInfo }) {
         </p>
       )}
 
-      <SeatMap seats={seats} viewerSeat={hostSeat} />
+      <TeamSeats
+        compact
+        seats={seats}
+        viewerSeat={hostSeat}
+        titles={[t.room.hostTeam(room.hostName), t.room.rivalTeam]}
+      />
     </Screen>
   );
 }
@@ -237,8 +242,8 @@ function Lobby({ room }: { room: RoomInfo }) {
   const sit = (seat: number) => run(takeSeat({ token, code, seat }));
 
   return (
-    <Screen>
-      <header className="grid grid-cols-[44px_1fr_44px] items-center pt-1">
+    <Screen dense>
+      <header className="grid grid-cols-[44px_1fr_44px] items-center">
         <button
           type="button"
           aria-label={t.room.leave}
@@ -264,31 +269,30 @@ function Lobby({ room }: { room: RoomInfo }) {
         <span aria-hidden="true" />
       </header>
 
-      <Panel className="flex flex-col gap-1 p-4">
+      {/* Invite: one row, so the seats and the start button fit on one screen. */}
+      <div className="grid grid-cols-[1.4fr_1fr] gap-2">
         <a
           href={whatsapp}
           target="_blank"
           rel="noreferrer"
-          className="flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-[#25d366] px-3 text-[18px] font-bold whitespace-nowrap text-ink-black"
+          aria-label={t.room.invite}
+          className="flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-[#25d366] px-3 text-[18px] font-bold whitespace-nowrap text-ink-black transition-[scale] duration-150 active:scale-[0.96]"
         >
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.6-.3Z" />
           </svg>
-          {t.room.invite}
+          {t.room.inviteShort}
         </a>
         <button
           type="button"
           onClick={copy}
-          className="min-h-[44px] text-[16px] text-white/80 underline underline-offset-4"
+          className="min-h-[56px] rounded-2xl bg-white/10 px-3 text-[17px] font-bold whitespace-nowrap shadow-[inset_0_0_0_2px_rgb(255_255_255/0.25)] transition-[scale] duration-150 active:scale-[0.96]"
         >
-          {copied ? t.room.copied : t.room.copyLink}
+          {copied ? t.room.copied : t.room.copyLinkShort}
         </button>
-      </Panel>
-
-      <div className="flex flex-col gap-2">
-        <SeatMap seats={seats} viewerSeat={room.mySeat} actions={seatActions} onSit={sit} />
-        <p className="text-center text-[15px] text-white/65">{t.room.teamsNote}</p>
       </div>
+
+      <TeamSeats seats={seats} viewerSeat={room.mySeat} actions={seatActions} onSit={sit} />
 
       {error && (
         <p role="alert" className="text-center text-[17px] font-semibold text-[#ffb4b4]">
@@ -331,63 +335,82 @@ function SeatButton({ label, aria, onPress }: { label: string; aria: string; onP
   );
 }
 
-// ------------------------------------------------------------------ table diagram
+// ------------------------------------------------------------------ seats by team
 
 /**
- * The four seats around a table, seen from `viewerSeat` (bottom). Partner sits across,
- * rivals on the sides; colors follow the viewer's team.
+ * The four seats as two team cards, colored like the game table: the viewer's team ("Nós")
+ * first, then the rivals ("Eles"). Each seat is one row with its actions on the right.
  */
-function SeatMap({
+function TeamSeats({
   seats,
   viewerSeat,
+  titles = [t.table.us, t.table.them],
   actions,
   onSit,
+  compact = false,
 }: {
   seats: SeatInfo[];
+  /** Read-only overview: both teams side by side, names only. */
+  compact?: boolean;
   viewerSeat: number;
+  titles?: [string, string];
   actions?: (seat: number, info: SeatInfo) => ReactNode;
-  /** When set, tapping an open seat (empty or a bot's) moves the viewer there. */
+  /** When set, open seats (empty or a bot's) offer "Sentar" to move the viewer there. */
   onSit?: (seat: number) => void;
 }) {
-  const at = (offset: number) => (viewerSeat + offset) % 4;
-  const spot = (seat: number, area: string) => (
-    <div className={`flex justify-center ${area}`}>
-      <SeatSpot
-        info={seats[seat] as SeatInfo}
-        role={seat === viewerSeat ? "self" : seat % 2 === viewerSeat % 2 ? "partner" : "rival"}
-        actions={actions?.(seat, seats[seat] as SeatInfo)}
-        onSit={onSit && seat !== viewerSeat && isOpen(seats[seat]) ? () => onSit(seat) : undefined}
-      />
-    </div>
-  );
+  const teams: Array<{ tone: "us" | "them"; title: string; order: number[] }> = [
+    { tone: "us", title: titles[0], order: [viewerSeat, (viewerSeat + 2) % 4] },
+    { tone: "them", title: titles[1], order: [(viewerSeat + 1) % 4, (viewerSeat + 3) % 4] },
+  ];
   return (
-    // minmax(0, …) lets columns shrink below their content, so the diagram never outgrows the screen.
-    <div className="relative grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)] grid-rows-[auto_auto_auto] items-center gap-x-1 gap-y-2">
-      {spot(at(2), "col-start-2 row-start-1")}
-      {spot(at(1), "col-start-1 row-start-2")}
-      <div className="col-start-2 row-start-2 grid aspect-[4/3] place-items-center rounded-[28px] border-2 border-felt-line/70 bg-felt-700 shadow-[inset_0_6px_18px_rgb(0_0_0/0.35)]">
-        <span className="text-[14px] font-bold uppercase tracking-[0.2em] text-white/55">
-          {t.room.tableCenter}
-        </span>
-      </div>
-      {spot(at(3), "col-start-3 row-start-2")}
-      {spot(at(0), "col-start-2 row-start-3")}
+    <div className={compact ? "grid grid-cols-2 gap-2" : "flex flex-col gap-3"}>
+      {teams.map((team) => (
+        <section
+          key={team.tone}
+          aria-label={team.title}
+          className={`rounded-2xl border-2 p-2 ${team.tone === "us" ? "border-us bg-us/12" : "border-them bg-them/12"}`}
+        >
+          <h2
+            className={`mb-1 ml-1 inline-block rounded-full px-3 py-0.5 text-[15px] font-extrabold ${
+              team.tone === "us" ? "bg-us-strong" : "bg-them-strong"
+            }`}
+          >
+            {team.title}
+          </h2>
+          <ul className="flex flex-col">
+            {team.order.map((seat) => (
+              <SeatRow
+                key={seat}
+                info={seats[seat] as SeatInfo}
+                tone={team.tone}
+                role={seat === viewerSeat ? "self" : team.tone === "us" ? "partner" : "rival"}
+                compact={compact}
+                actions={actions?.(seat, seats[seat] as SeatInfo)}
+                onSit={onSit && seat !== viewerSeat && isOpen(seats[seat]) ? () => onSit(seat) : undefined}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
 
-function SeatSpot({
+function SeatRow({
   info,
+  tone,
   role,
   actions,
   onSit,
+  compact = false,
 }: {
   info: SeatInfo;
+  compact?: boolean;
+  tone: "us" | "them";
   role: "self" | "partner" | "rival";
   actions: ReactNode;
   onSit?: () => void;
 }) {
-  const team = role === "rival" ? "them" : "us";
   const name =
     info.kind === "human"
       ? info.isMe
@@ -397,16 +420,21 @@ function SeatSpot({
         ? t.room.bot
         : t.room.empty;
   const roleLabel = role === "rival" ? t.room.opponent : role === "partner" ? t.room.partner : null;
+  const detail = compact
+    ? null
+    : [roleLabel, info.isHost ? t.room.hostTag : null].filter(Boolean).join(" · ");
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1 text-center">
-      <Avatar
-        onSit={onSit}
-        className={`grid size-12 place-items-center rounded-full text-[20px] font-extrabold ${
+    <li
+      className={`flex items-center rounded-xl px-1.5 py-1 ${compact ? "min-h-[44px] gap-2" : "min-h-[52px] gap-3"}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`grid ${compact ? "size-8 text-[15px]" : "size-10"} shrink-0 place-items-center rounded-full text-[18px] font-extrabold ${
           info.kind === "empty"
             ? "border-2 border-dashed border-white/40 text-white/50"
-            : team === "us"
-              ? "bg-us-strong ring-[3px] ring-us"
-              : "bg-them-strong ring-[3px] ring-them"
+            : tone === "us"
+              ? "bg-us-strong"
+              : "bg-them-strong"
         }`}
       >
         {info.kind === "empty" ? (
@@ -416,53 +444,24 @@ function SeatSpot({
         ) : (
           (info.name ?? "?").slice(0, 1).toUpperCase()
         )}
-      </Avatar>
-      <span className="max-w-full truncate text-[16px] leading-tight font-bold">{name}</span>
-      {onSit && info.kind === "empty" && (
-        <span className="text-[12px] leading-tight font-semibold text-turn">{t.room.tapToSit}</span>
-      )}
-      {(roleLabel || info.isHost) && (
-        <span className="text-[13px] leading-tight text-white/65">
-          {[roleLabel, info.isHost ? t.room.hostTag : null].filter(Boolean).join(" · ")}
-        </span>
-      )}
-      {actions}
-    </div>
-  );
-}
-
-/** The seat's avatar; a button when the viewer can move into that seat. */
-function Avatar({
-  onSit,
-  className,
-  children,
-}: {
-  onSit?: () => void;
-  className: string;
-  children: ReactNode;
-}) {
-  if (!onSit) {
-    return (
-      <span aria-hidden="true" className={className}>
-        {children}
       </span>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onSit}
-      aria-label={t.room.sitHereLabel}
-      className={`${className} transition-[scale] duration-150 active:scale-[0.96]`}
-    >
-      {children}
-    </button>
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className={`truncate text-[17px] font-bold ${info.kind === "empty" ? "text-white/70" : ""}`}>
+          {name}
+        </span>
+        {detail && <span className="truncate text-[13px] text-white/65">{detail}</span>}
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        {onSit && <SeatButton label={t.room.sit} aria={t.room.sitHereLabel} onPress={onSit} />}
+        {actions}
+      </span>
+    </li>
   );
 }
 
 function BotIcon() {
   return (
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2a1.5 1.5 0 0 1 .75 2.8V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.25V4.8A1.5 1.5 0 0 1 12 2ZM9 11a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-6 5v1h6v-1H9ZM1 11h2v4H1v-4Zm20 0h2v4h-2v-4Z" />
     </svg>
   );
