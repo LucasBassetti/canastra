@@ -53,8 +53,6 @@ export function CenterStrip(props: CenterStripProps) {
   const visiblePile = taking ? discardPile.slice(0, -1) : discardPile;
   const pileDrop = useDropTarget(DROP_PILE, props.pileDroppable ?? false);
   const top = visiblePile.at(-1) ?? null;
-  // Up to two cards under the top one, drawn as edges peeking above it.
-  const under = visiblePile.slice(-3, -1);
 
   // A big call to action (Pegar lixo, Bater) gets its own full-width row under the strip:
   // the status panel is too narrow for it on small phones.
@@ -73,7 +71,9 @@ export function CenterStrip(props: CenterStripProps) {
           data-fly="stock"
           className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} ${props.pileFits ? "" : "draw-cue"}` : ""}`}
         >
-          <PlayingCard card={null} size="pile" />
+          <CardStack count={stockCount} cardsPerLayer={5}>
+            <PlayingCard card={null} size="pile" />
+          </CardStack>
           <span className="absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full border-2 border-felt-950 bg-white px-1.5 text-[16px] font-extrabold text-ink-black tabular-nums">
             {stockCount}
           </span>
@@ -133,33 +133,26 @@ export function CenterStrip(props: CenterStripProps) {
         aria-label={pile.label}
         className="flex w-[clamp(72px,22vw,88px)] flex-col items-center gap-1 disabled:cursor-default"
       >
-        {/* A straight stack: cards underneath show as thin edges on top, so the ring around
-            the pile is a clean rectangle (a tilted card used to poke out of it). */}
+        {/* The pile gets thicker as it grows (see CardStack), so its size reads at a glance. */}
         <span
           data-fly="pile"
-          className={`relative block rounded-[10px] ${under.length === 2 ? "pt-[8px]" : under.length === 1 ? "pt-[4px]" : ""} ${
+          className={`relative block rounded-[10px] ${
             props.pileFits ? `${FIT_RING} pile-cue` : pile.enabled || pileDrop.fits ? TARGET_RING : ""
           } ${pileDrop.isOver ? "scale-[1.06]" : ""}`}
         >
           {top === null ? (
             <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
           ) : (
-            <>
-              {under.map((card, i) => (
-                <span
-                  key={card.id}
-                  aria-hidden="true"
-                  className="absolute left-0 brightness-[0.82]"
-                  style={{ top: `${i * 4}px` }}
-                >
-                  <PlayingCard card={card} size="pile" />
-                </span>
-              ))}
+            <CardStack count={visiblePile.length} cardsPerLayer={3}>
               {/* Keyed by card so a newly discarded card that fits replays the pop. */}
-              <span key={top.id} className={`relative block ${props.pileFits ? "pile-pop" : ""}`}>
+              <span
+                key={top.id}
+                data-pile-top
+                className={`relative block ${props.pileFits ? "pile-pop" : ""}`}
+              >
                 <PlayingCard card={top} size="pile" />
               </span>
-            </>
+            </CardStack>
           )}
         </span>
         {locked && !taking ? (
@@ -254,5 +247,42 @@ function LockIcon() {
     <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z" />
     </svg>
+  );
+}
+
+const LAYER_PX = 3;
+const MAX_LAYERS = 7;
+
+/**
+ * A pile seen slightly from the front: the edges of the cards underneath show as thin cream
+ * lines below the top card, more of them the more cards there are. The stock thins out as
+ * it's drawn and the discard pile thickens as it grows.
+ */
+function CardStack({
+  count,
+  cardsPerLayer,
+  children,
+}: {
+  count: number;
+  cardsPerLayer: number;
+  children: ReactNode;
+}) {
+  const layers = count <= 1 ? 0 : Math.min(MAX_LAYERS, Math.ceil((count - 1) / cardsPerLayer));
+  const edges: string[] = [];
+  for (let i = 1; i <= layers; i++) {
+    // A dark hairline, then the cream edge of the next card down.
+    edges.push(`0 ${i * LAYER_PX - 2}px 0 0 rgb(0 0 0 / 0.35)`, `0 ${i * LAYER_PX}px 0 0 #ece5d3`);
+  }
+  edges.push(`0 ${layers * LAYER_PX + 4}px 8px rgb(0 0 0 / 0.45)`);
+  return (
+    // Bottom padding keeps the edges inside the box, so rings drawn around the pile include them.
+    <span className="block" style={{ paddingBottom: layers * LAYER_PX }}>
+      <span
+        className="block rounded-[8px] transition-[box-shadow] duration-300"
+        style={{ boxShadow: edges.join(", ") }}
+      >
+        {children}
+      </span>
+    </span>
   );
 }

@@ -31,7 +31,7 @@ type FlightLayerProps = {
 };
 
 const rectOf = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
-const pileTopCard = () => document.querySelector('[data-fly="pile"] > :last-child');
+const pileTopCard = () => document.querySelector("[data-pile-top]");
 
 /**
  * Cards fly between the stock, the pile, the hand and the other players as events arrive,
