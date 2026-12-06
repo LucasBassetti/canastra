@@ -53,6 +53,7 @@ export function CenterStrip(props: CenterStripProps) {
   const visiblePile = taking ? discardPile.slice(0, -1) : discardPile;
   const pileDrop = useDropTarget(DROP_PILE, props.pileDroppable ?? false);
   const top = visiblePile.at(-1) ?? null;
+  const previous = visiblePile.at(-2) ?? null;
 
   // A big call to action (Pegar lixo, Bater) gets its own full-width row under the strip:
   // the status panel is too narrow for it on small phones.
@@ -144,13 +145,21 @@ export function CenterStrip(props: CenterStripProps) {
             <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
           ) : (
             <CardStack count={visiblePile.length} cardsPerLayer={3}>
-              {/* Keyed by card so a newly discarded card that fits replays the pop. */}
-              <span
-                key={top.id}
-                data-pile-top
-                className={`relative block ${props.pileFits ? "pile-pop" : ""}`}
-              >
-                <PlayingCard card={top} size="pile" />
+              <span className="relative block">
+                {/* The card underneath: what shows while a new discard is still flying in. */}
+                {previous && (
+                  <span aria-hidden="true" className="absolute inset-0">
+                    <PlayingCard card={previous} size="pile" />
+                  </span>
+                )}
+                {/* Keyed by card so a newly discarded card that fits replays the pop. */}
+                <span
+                  key={top.id}
+                  data-pile-top
+                  className={`relative block ${props.pileFits ? "pile-pop" : ""}`}
+                >
+                  <PlayingCard card={top} size="pile" />
+                </span>
               </span>
             </CardStack>
           )}
