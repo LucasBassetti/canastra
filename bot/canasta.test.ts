@@ -97,3 +97,28 @@ describe("bot and the meld that took the pile", () => {
     expect(wildIn(chooseAction(projectView(state, 1)), "m101")).toBe(true);
   });
 });
+
+describe("bot stops a clean meld at seven", () => {
+  const extendedWith = (hand: string) => {
+    const state = setupGame({
+      hands: { 1: hand },
+      phase: "play",
+      stock: longStock,
+      melds: { B: ["H3 H4 H5 H6 H7", "C6 C7 C8"] },
+    });
+    const action = chooseAction(projectView(state, 1));
+    if (action.type !== "commitTurn") throw new Error(action.type);
+    return action.plays
+      .filter((p) => p.type === "extendMeld" && p.meldId === "m100")
+      .flatMap((p) => p.cardIds)
+      .sort();
+  };
+
+  it("extends a 5-card clean meld to 7 and keeps two extra cards to start a new meld", () => {
+    expect(extendedWith("H8 H9 H10 HJ C3 D9 SK S4")).toEqual(["H8a", "H9a"]);
+  });
+
+  it("adds a single extra card anyway: one card alone rarely starts a meld", () => {
+    expect(extendedWith("H8 H9 H10 C3 D9 SK S4")).toEqual(["H10a", "H8a", "H9a"]);
+  });
+});
