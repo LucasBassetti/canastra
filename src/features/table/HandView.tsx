@@ -130,10 +130,9 @@ function SortableCard({
         touchAction: "none",
         marginLeft: first ? undefined : FIT_OVERLAP,
       }}
-      // The new card sits on top of its neighbours and a little raised, so it's fully visible.
       className={`relative rounded-[8px] ${
-        selected ? "-translate-y-[16px]" : isNew ? "-translate-y-[8px]" : ""
-      } ${isNew ? "z-10" : ""} ${isDragging ? "opacity-35" : ""}`}
+        selected ? "-translate-y-[16px]" : ""
+      } ${isDragging ? "opacity-35" : ""}`}
     >
       <PlayingCard card={card} size="hand" selected={selected} className={isNew ? "drawn-pop" : ""} />
       {color && (

@@ -74,6 +74,9 @@ function RoomBody({ code }: { code: string }) {
   if (room === undefined) return <Loading />;
   if (room === null) return <Message text={t.errors.byCode.ROOM_NOT_FOUND ?? ""} />;
   if (room.mySeat === -1) {
+    // A game in progress still takes people: they sit where a bot is playing.
+    if (room.status === "playing" && room.seats.some((s) => s.kind === "bot"))
+      return <ChooseSide room={room} />;
     if (room.status !== "lobby") return <Message text={t.errors.byCode.ROOM_IN_PROGRESS ?? ""} />;
     return <ChooseSide room={room} />;
   }
@@ -84,6 +87,8 @@ function RoomBody({ code }: { code: string }) {
 
 function ChooseSide({ room }: { room: RoomInfo }) {
   const join = useMutation(api.rooms.join);
+  const replaceBot = useMutation(api.rooms.replaceBot);
+  const inProgress = room.status === "playing";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const seats = room.seats as SeatInfo[];
@@ -101,7 +106,8 @@ function ChooseSide({ room }: { room: RoomInfo }) {
     setBusy(true);
     setError(null);
     try {
-      await join({ token: getToken(), code: room.code, seat });
+      if (inProgress) await replaceBot({ token: getToken(), code: room.code, seat });
+      else await join({ token: getToken(), code: room.code, seat });
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -117,7 +123,9 @@ function ChooseSide({ room }: { room: RoomInfo }) {
         <h1 className="text-[28px] leading-tight font-extrabold text-balance">
           {t.room.chooseTitle(room.hostName)}
         </h1>
-        <p className="text-[18px] text-white/80">{t.room.chooseSubtitle}</p>
+        <p className="text-[18px] text-balance text-white/80">
+          {inProgress ? t.room.chooseInProgress : t.room.chooseSubtitle}
+        </p>
       </header>
 
       <div className="flex flex-col gap-3">

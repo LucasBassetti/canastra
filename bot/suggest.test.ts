@@ -54,6 +54,15 @@ describe("analyzeTake", () => {
     expect(r.kind).toBe("fits");
   });
 
+  it("tries every dirty run for each wild (two 2♠ for J♥ Q♥ and 10♣ Q♣)", () => {
+    // 2♦ 3♦ + 4♦ from the pile (20) · J♥ 2♠ Q♥ (30) · 10♣ 2♠ Q♣ (30) = 80.
+    const r = analyze({
+      hands: { 1: "S3 S4 S8 H6 H8 HJ S2 HQ C10 S2 CQ D3 D2 D9 DQ" },
+      pile: "C5 D4",
+    });
+    expect(r.kind).toBe("fits");
+  });
+
   it("suggests an opening when the hand reaches the minimum", () => {
     const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D9 D10 DJ C3 C8" }, pile: "H6" });
     expect(r.kind).toBe("fits");

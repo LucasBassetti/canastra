@@ -54,3 +54,42 @@ test("the lobby never scrolls sideways", async ({ browser }) => {
     await page.close();
   }
 });
+
+test("someone joins a game in progress in a bot's seat", async ({ browser }) => {
+  const hostCtx = await browser.newContext(phone);
+  const host = await hostCtx.newPage();
+  await host.goto("/");
+  await host.getByLabel("Como você se chama?").fill("Ana");
+  await host.getByRole("button", { name: "Continuar" }).click();
+  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
+  const url = host.url();
+  await host.getByRole("button", { name: "Completar com robôs" }).click();
+  await host.getByRole("button", { name: "Começar partida" }).click();
+  await expect(host).toHaveURL(/\/jogo\//);
+
+  const guestCtx = await browser.newContext(phone);
+  const guest = await guestCtx.newPage();
+  await guest.goto(url);
+  await guest.getByLabel("Como você se chama?").fill("Beto");
+  await guest.getByRole("button", { name: "Continuar" }).click();
+  await expect(guest.getByText(/A partida já começou/)).toBeVisible();
+  await guest.screenshot({ path: ".context/screenshots/join-in-progress-390.png" });
+  await guest.getByRole("button", { name: /Jogar com Ana/ }).click();
+
+  // The guest lands at the table in the partner seat; the host sees them there.
+  await expect(guest).toHaveURL(/\/jogo\//);
+  await expect(guest.getByRole("region", { name: "Sua mão" })).toBeVisible();
+  await expect(host.locator("section[aria-labelledby='team-us']").getByText("Beto")).toBeVisible();
+
+  // The menu offers a reload and a way to open another table from a pasted link.
+  await guest.getByRole("button", { name: "Menu" }).click();
+  await expect(guest.getByRole("button", { name: "Recarregar a página" })).toBeVisible();
+  await guest.getByLabel("Link ou código da sala").fill(`Entre por este link: ${url}`);
+  await guest.screenshot({ path: ".context/screenshots/menu-390.png" });
+  await guest.getByRole("button", { name: "Abrir" }).click();
+  await expect(guest).toHaveURL(/\/(sala|jogo)\//);
+
+  await hostCtx.close();
+  await guestCtx.close();
+});

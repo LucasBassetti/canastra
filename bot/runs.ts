@@ -90,16 +90,16 @@ function cleanRunsForSuit(cards: Card[], _suit: Suit): Card[][] {
 }
 
 /**
- * Best dirty run that one wild unlocks from the remaining naturals of a suit
- * (two naturals plus the wild, or two segments joined across a one-card gap).
- * A 2 counts as a natural in its own slot (A♥ 2♥ + wild), never as a second wild.
+ * Every dirty run one wild can make with the naturals of a suit (two or more naturals plus the
+ * wild, filling a gap or sitting at an end). A 2 counts as a natural in its own slot
+ * (A♥ 2♥ + wild), never as a second wild.
  */
-export function findDirtyRun(naturals: readonly Card[], wild: Card): Card[] | null {
-  let best: Card[] | null = null;
+export function allDirtyRuns(naturals: readonly Card[], wild: Card): Card[][] {
+  const runs: Card[][] = [];
   for (const suit of SUITS) {
     const suited = naturals.filter((c) => c.suit === suit && c.rank !== "JOKER" && c !== wild);
     if (suited.length < 2) continue;
-    // Brute force over contiguous windows of the sorted unique positions.
+    // Contiguous windows of the sorted unique positions; arrangeMeld decides what's valid.
     const unique = new Map<number, Card>();
     for (const c of suited) for (const p of positionsOf(c)) if (!unique.has(p)) unique.set(p, c);
     const positions = [...unique.keys()].sort((a, b) => a - b);
@@ -109,17 +109,18 @@ export function findDirtyRun(naturals: readonly Card[], wild: Card): Card[] | nu
         const cards = [...new Set(window.map((p) => unique.get(p) as Card))];
         if (cards.length !== window.length) continue; // same ace used twice
         const candidate = [...cards, wild];
-        const m = arrangeMeld(candidate);
-        if (
-          m &&
-          (!best ||
-            candidate.length > best.length ||
-            (candidate.length === best.length && sum(candidate) > sum(best)))
-        ) {
-          best = candidate;
-        }
+        if (arrangeMeld(candidate)) runs.push(candidate);
       }
     }
+  }
+  return runs;
+}
+
+/** Best dirty run one wild unlocks: the longest, then the one worth the most points. */
+export function findDirtyRun(naturals: readonly Card[], wild: Card): Card[] | null {
+  let best: Card[] | null = null;
+  for (const run of allDirtyRuns(naturals, wild)) {
+    if (!best || run.length > best.length || (run.length === best.length && sum(run) > sum(best))) best = run;
   }
   return best;
 }
