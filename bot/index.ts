@@ -17,6 +17,7 @@ import { bestOpeningMelds } from "./opening";
 import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
 
 const LATE_GAME_STOCK = 15;
+const CANASTA_SIZE = 7;
 const without = (cards: readonly Card[], used: readonly Card[]) => cards.filter((c) => !used.includes(c));
 const points = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c), 0);
 const playCards = (plays: readonly Play[], hand: readonly Card[]) =>
@@ -157,8 +158,17 @@ function chooseCommit(view: PlayerView): Action {
         heldForCanasta.push({ meldId: meld.id, cards: ext });
         continue;
       }
-      plays.push({ type: "extendMeld", meldId: meld.id, cardIds: ext.map((c) => c.id) });
-      remaining = without(remaining, ext);
+      // A clean meld stops at 7 (the canasta): extra cards stay in hand to start another
+      // meld and maybe a second clean canasta. Each prefix of `ext` is a valid extension.
+      const cap = Math.max(0, CANASTA_SIZE - meld.slots.length);
+      // Only worth holding when at least two cards are left over: a lone card rarely starts a meld.
+      const room = !isDirty(meld) && !lateGame && ext.length - cap >= 2 ? cap : ext.length;
+      const now = ext.slice(0, room);
+      const later = ext.slice(room);
+      if (later.length > 0) heldForCanasta.push({ meldId: meld.id, cards: later });
+      if (now.length === 0) continue;
+      plays.push({ type: "extendMeld", meldId: meld.id, cardIds: now.map((c) => c.id) });
+      remaining = without(remaining, now);
     }
     // 2. A wild that turns a 6-card clean meld into a dirty canasta, once a clean one is safe.
     if (teamHasClean || lateGame) {
