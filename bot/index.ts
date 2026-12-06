@@ -56,9 +56,18 @@ function shouldRedraw(view: PlayerView): boolean {
 
 // ---------------------------------------------------------------- draw phase
 
+/**
+ * Opening the team through a tiny pile wastes the opening: the cards it brings are few.
+ * Before opening, wait for the pile to grow, unless waiting got risky.
+ */
+export const MIN_PILE_TO_OPEN = 6;
+
 function chooseDraw(view: PlayerView): Action {
   const top = view.discardPile.at(-1);
   if (!top || locksDiscardPile(top)) return { type: "drawFromStock" };
+  const opened = view.opened[view.team];
+  const hurry = view.stockCount <= LATE_GAME_STOCK || hasCleanCanasta(view.melds[otherTeam(view.team)]);
+  if (!opened && !hurry && view.discardPile.length < MIN_PILE_TO_OPEN) return { type: "drawFromStock" };
   const plays = planTake(view, top);
   return plays ? { type: "takeDiscardPile", plays } : { type: "drawFromStock" };
 }
