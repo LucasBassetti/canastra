@@ -107,6 +107,7 @@ function SortableCard({
     id: card.id,
   });
   const selected = selectedIds.has(card.id);
+  const isNew = card.id === newCardId;
   const badge = card.id === pileCardId ? t.table.fromPile : card.id === newCardId ? t.table.newCard : null;
 
   return (
@@ -129,11 +130,12 @@ function SortableCard({
         touchAction: "none",
         marginLeft: first ? undefined : FIT_OVERLAP,
       }}
+      // The new card sits on top of its neighbours and a little raised, so it's fully visible.
       className={`relative rounded-[8px] ${
-        selected ? "-translate-y-[16px]" : ""
-      } ${isDragging ? "opacity-35" : ""}`}
+        selected ? "-translate-y-[16px]" : isNew ? "-translate-y-[8px]" : ""
+      } ${isNew ? "z-10" : ""} ${isDragging ? "opacity-35" : ""}`}
     >
-      <PlayingCard card={card} size="hand" selected={selected} />
+      <PlayingCard card={card} size="hand" selected={selected} className={isNew ? "drawn-pop" : ""} />
       {color && (
         // Inside the card's top edge so it clearly belongs to this card in either row.
         <span
@@ -142,19 +144,17 @@ function SortableCard({
           style={{ background: color }}
         />
       )}
-      {badge && (
-        <span
-          className={`absolute inset-x-1 bottom-1 rounded px-1 text-center text-[12px] font-bold ${
-            card.id === newCardId ? "bg-[#16a34a] text-white" : "bg-ink-black text-white"
-          }`}
-        >
+      {card.id === pileCardId && (
+        <span className="absolute inset-x-1 bottom-1 rounded bg-ink-black px-1 text-center text-[12px] font-bold text-white">
           {badge}
         </span>
       )}
-      {card.id === newCardId && (
+      {isNew && (
+        // The card just drawn: a green ring that keeps pulsing until the turn moves on.
+        // (Its name still says "nova" to screen readers.)
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-[8px] ring-[3px] ring-[#16a34a]"
+          className="drawn-glow pointer-events-none absolute inset-0 rounded-[8px] outline-[3px] outline-[#16a34a] outline-solid"
         />
       )}
     </button>

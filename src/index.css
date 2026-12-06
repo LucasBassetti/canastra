@@ -266,3 +266,35 @@
     animation: score-bump 520ms cubic-bezier(0.2, 0, 0, 1) both;
   }
 }
+
+/* The card just drawn: once its flight lands it pops, then a green ring keeps pulsing outward. */
+@keyframes drawn-pop {
+  0% {
+    scale: 1;
+  }
+  40% {
+    scale: 1.14;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes drawn-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgb(22 163 74 / 0.85);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px rgb(22 163 74 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawn-pop {
+    animation: drawn-pop 420ms cubic-bezier(0.2, 0, 0, 1) 440ms both;
+  }
+  .drawn-glow {
+    animation: drawn-glow 1400ms ease-out 500ms infinite;
+  }
+}
