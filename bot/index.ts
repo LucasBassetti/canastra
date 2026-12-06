@@ -170,8 +170,10 @@ function chooseCommit(view: PlayerView): Action {
       plays.push({ type: "extendMeld", meldId: meld.id, cardIds: now.map((c) => c.id) });
       remaining = without(remaining, now);
     }
-    // 2. A wild that turns a 6-card clean meld into a dirty canasta, once a clean one is safe.
-    if (teamHasClean || lateGame) {
+    // 2. A wild that turns a 6-card clean meld into a dirty canasta, only once the team has a
+    //    clean canasta: without one the round scores -250 whatever is on the table, and the
+    //    wild would spoil the meld closest to becoming that clean canasta.
+    if (teamHasClean) {
       for (const meld of ctx.melds) {
         const wild = remaining.find(isWildCard);
         // The meld that took the pile's top card can't get a wild until our next turn.
