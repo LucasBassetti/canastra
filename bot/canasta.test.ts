@@ -122,3 +122,30 @@ describe("bot stops a clean meld at seven", () => {
     expect(extendedWith("H8 H9 H10 C3 D9 SK S4")).toEqual(["H10a", "H8a", "H9a"]);
   });
 });
+
+describe("bot doesn't dirty a near-clean canasta without a clean one", () => {
+  const sixCardMeld = { B: ["H3 H4 H5 H6 H7 H8", "C6 C7 C8"] };
+  const wildOnMeld = (action: Action) =>
+    action.type === "commitTurn" &&
+    action.plays.some((p) => p.type === "extendMeld" && p.meldId === "m100" && p.cardIds.includes("JK1"));
+
+  it("keeps the wild even late in the round when the team has no clean canasta", () => {
+    const state = setupGame({
+      hands: { 1: "JK C3 D9 SK S4" },
+      phase: "play",
+      stock: "S5 S6 S7",
+      melds: sixCardMeld,
+    });
+    expect(wildOnMeld(chooseAction(projectView(state, 1)))).toBe(false);
+  });
+
+  it("uses the wild once the team already has a clean canasta", () => {
+    const state = setupGame({
+      hands: { 1: "JK C3 D9 SK S4" },
+      phase: "play",
+      stock: longStock,
+      melds: { B: [...sixCardMeld.B, "D3 D4 D5 D6 D7 D8 D9"] },
+    });
+    expect(wildOnMeld(chooseAction(projectView(state, 1)))).toBe(true);
+  });
+});
