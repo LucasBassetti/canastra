@@ -165,7 +165,12 @@ pontos = mesa + 250 (bônus de bater) − mão do parceiro
 
 ### 8.2 O monte acabou
 
-Quem compra a última carta do monte joga a vez normal (pode baixar e descarta). Quando essa vez termina, a rodada acaba.
+Quem compra a última carta do monte joga a vez normal (pode baixar e descarta). A partir daí, com o monte vazio, cada jogador na sua vez escolhe:
+
+- **pegar o lixo**, se puder (seção 6.2), e jogar a vez normal; ou
+- **encerrar a rodada**.
+
+A rodada acaba quando alguém encerra (ou bate). Se o lixo não puder ser pegado, a única opção é encerrar.
 
 - Dupla com pelo menos 1 canastra limpa: `pontos = mesa` (a mão **não** é descontada).
 - Dupla sem canastra limpa: `pontos = −250`.

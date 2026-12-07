@@ -447,25 +447,53 @@ describe("going out (REGRAS §7)", () => {
 });
 
 describe("stock exhaustion (REGRAS §8.2)", () => {
-  it("ends the round after the turn that drew the last card, without hand deductions", () => {
-    let s = setupGame({
-      hands: { 1: "C9 S4", 3: "DK DQ", 0: "S5", 2: "HK" },
+  const lastCard = () =>
+    setupGame({
+      hands: { 1: "C9 S4", 2: "HK HQ", 3: "DK DQ", 0: "S5" },
       stock: "D6",
       melds: { B: ["H3 H4 H5 H6 H7 H8 H9"], A: ["C3 C4 C5 C6 C7 C8 JK"] },
     });
-    s = okState(act(s, 1, { type: "drawFromStock" }));
-    expect(s.status).toBe("playing");
+
+  it("lets the next player end the round once the stock is empty, without hand deductions", () => {
+    let s = okState(act(lastCard(), 1, { type: "drawFromStock" }));
     s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+    // The round goes on: the next player can't draw, but can end it.
+    expect(s.status).toBe("playing");
+    expect(s.round.turnSeat).toBe(2);
+    expect(errorCode(act(s, 2, { type: "drawFromStock" }))).toBe("STOCK_EMPTY");
+    s = okState(act(s, 2, { type: "endRound" }));
     expect(s.status).toBe("roundOver");
     expect(s.history[0]?.reason).toBe("stockExhausted");
     expect(s.history[0]?.teams.B.total).toBe(45 + 500);
     expect(s.history[0]?.teams.A.total).toBe(-250);
   });
 
+  it("lets the next player take the pile instead, and the round continues", () => {
+    let s = setupGame({
+      hands: { 1: "C9 HJ", 2: "HK HQ S8 S9" },
+      stock: "D6",
+      melds: { A: ["C3 C4 C5 C6 C7 C8 JK"] },
+    });
+    s = okState(act(s, 1, { type: "drawFromStock" }));
+    s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "HJa" }));
+    s = okState(
+      act(s, 2, { type: "takeDiscardPile", plays: [{ type: "newMeld", cardIds: ["HJa", "HQa", "HKa"] }] }),
+    );
+    s = okState(act(s, 2, { type: "commitTurn", plays: [], discard: "S9a" }));
+    expect(s.status).toBe("playing");
+    expect(s.round.turnSeat).toBe(3);
+    expect(s.round.phase).toBe("draw");
+  });
+
+  it("only ends the round with the stock empty, at the start of a turn", () => {
+    expect(errorCode(act(lastCard(), 1, { type: "endRound" }))).toBe("STOCK_NOT_EMPTY");
+  });
+
   it("gives −250 to both when neither team has a clean canasta", () => {
     let s = setupGame({ hands: { 1: "C9 S4" }, stock: "D6", melds: { B: ["H3 H4 H5"] } });
     s = okState(act(s, 1, { type: "drawFromStock" }));
     s = okState(act(s, 1, { type: "commitTurn", plays: [], discard: "C9a" }));
+    s = okState(act(s, 2, { type: "endRound" }));
     expect(s.scores).toEqual({ A: -250, B: -250 });
   });
 });

@@ -65,6 +65,11 @@ export const MIN_PILE_TO_OPEN = 6;
 
 function chooseDraw(view: PlayerView): Action {
   const top = view.discardPile.at(-1);
+  // Stock empty: take the pile if it works, otherwise end the round (REGRAS §8.2).
+  if (view.stockCount === 0) {
+    const plays = top && !locksDiscardPile(top) ? planTake(view, top) : null;
+    return plays ? { type: "takeDiscardPile", plays } : { type: "endRound" };
+  }
   if (!top || locksDiscardPile(top)) return { type: "drawFromStock" };
   const opened = view.opened[view.team];
   const hurry = view.stockCount <= LATE_GAME_STOCK || hasCleanCanasta(view.melds[otherTeam(view.team)]);

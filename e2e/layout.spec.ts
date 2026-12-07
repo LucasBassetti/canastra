@@ -265,3 +265,12 @@ for (const width of [402, 360]) {
     await expect.poll(() => area.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   });
 }
+
+test("with the stock empty, the player can end the round", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa?fim");
+  await expect(page.getByRole("button", { name: "Encerrar rodada" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Comprar do monte/ })).toBeDisabled();
+  await expect(page.getByText(/O monte acabou/)).toBeVisible();
+  await page.screenshot({ path: ".context/screenshots/stock-out-390.png" });
+});

@@ -138,6 +138,7 @@ export function applyAction(current: GameState, seat: Seat, action: Action): Act
   switch (action.type) {
     case "drawFromStock": {
       if (round.phase !== "draw") return fail({ code: "WRONG_PHASE" });
+      if (round.stock.length === 0) return fail({ code: "STOCK_EMPTY" });
       const card = round.stock.pop() as Card;
       round.hands[seat].push(card);
       round.drawnCardId = card.id;
@@ -187,6 +188,13 @@ export function applyAction(current: GameState, seat: Seat, action: Action): Act
       break;
     }
 
+    case "endRound": {
+      if (round.phase !== "draw") return fail({ code: "WRONG_PHASE" });
+      if (round.stock.length > 0) return fail({ code: "STOCK_NOT_EMPTY" });
+      endRound(state, "stockExhausted", null);
+      break;
+    }
+
     case "commitTurn": {
       if (round.phase !== "play") return fail({ code: "WRONG_PHASE" });
       const outcome = resolveTurnEnd(playContext(round, seat), action.plays, action.discard);
@@ -204,9 +212,8 @@ export function applyAction(current: GameState, seat: Seat, action: Action): Act
       if (wentOut) {
         log(round, seat, { type: "wentOut" });
         endRound(state, "wentOut", seat);
-      } else if (round.stockExhausted) {
-        endRound(state, "stockExhausted", null);
       } else {
+        // With the stock empty the round goes on: the next player may take the pile or end it.
         round.turnSeat = nextSeat(seat);
         round.phase = "draw";
         round.isFirstTurn = false;

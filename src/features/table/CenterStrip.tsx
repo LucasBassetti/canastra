@@ -72,9 +72,14 @@ export function CenterStrip(props: CenterStripProps) {
           data-fly="stock"
           className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} ${props.pileFits ? "" : "draw-cue"}` : ""}`}
         >
-          <CardStack count={stockCount} cardsPerLayer={5}>
-            <PlayingCard card={null} size="pile" />
-          </CardStack>
+          {stockCount === 0 ? (
+            // The stock ran out: an empty spot, like the pile before the first discard.
+            <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
+          ) : (
+            <CardStack count={stockCount} cardsPerLayer={5}>
+              <PlayingCard card={null} size="pile" />
+            </CardStack>
+          )}
           <span className="absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full border-2 border-felt-950 bg-white px-1.5 text-[16px] font-extrabold text-ink-black tabular-nums">
             {stockCount}
           </span>

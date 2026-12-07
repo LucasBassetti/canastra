@@ -16,6 +16,11 @@ type MeldViewProps = {
   outlined?: boolean;
   /** Fades the meld back when the selected cards don't fit it. */
   dimmed?: boolean;
+  /**
+   * Small cards: one suit per card (no big pip under the corner one) and the LIMPA/SUJA
+   * ribbon shrinks to a colored line, so the suits stay readable.
+   */
+  compact?: boolean;
   /** Accepts cards dragged from the hand. */
   droppable?: boolean;
 };
@@ -26,6 +31,7 @@ export function MeldView({
   animateOnMount = false,
   outlined = false,
   dimmed = false,
+  compact = false,
   droppable = false,
 }: MeldViewProps) {
   const drop = useDropTarget(dropIdForMeld(meld.id), droppable);
@@ -54,19 +60,28 @@ export function MeldView({
             key={card.id}
             card={card}
             size="meld"
+            compact={compact}
             className={`${i === 0 ? "" : "-ml-[calc(var(--meld-card-w)*0.53)]"} ${freshIds.has(card.id) ? "card-enter" : ""}`}
           />
         ))}
       </div>
-      {isCanasta && (
-        <span
-          className={`absolute inset-x-0 bottom-0 rounded-b-[6px] py-[1px] text-center text-[max(10px,calc(var(--meld-card-w)*0.3))] font-extrabold uppercase tracking-wide text-ink-black ${
-            meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
-          }`}
-        >
-          {kindLabel}
-        </span>
-      )}
+      {isCanasta &&
+        (compact ? (
+          <span
+            aria-hidden="true"
+            className={`absolute inset-x-0 bottom-0 h-[5px] rounded-b-[6px] ${
+              meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
+            }`}
+          />
+        ) : (
+          <span
+            className={`absolute inset-x-0 bottom-0 rounded-b-[6px] py-[1px] text-center text-[max(10px,calc(var(--meld-card-w)*0.3))] font-extrabold uppercase tracking-wide text-ink-black ${
+              meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
+            }`}
+          >
+            {kindLabel}
+          </span>
+        ))}
     </>
   );
 

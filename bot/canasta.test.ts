@@ -149,3 +149,25 @@ describe("bot doesn't dirty a near-clean canasta without a clean one", () => {
     expect(wildOnMeld(chooseAction(projectView(state, 1)))).toBe(true);
   });
 });
+
+describe("bot when the stock is empty", () => {
+  it("ends the round when the pile doesn't help", () => {
+    const state = setupGame({
+      hands: { 1: "C3 D9 SK S4" },
+      pile: "H5",
+      stock: "",
+      melds: { B: ["C6 C7 C8"] },
+    });
+    expect(chooseAction(projectView(state, 1)).type).toBe("endRound");
+  });
+
+  it("takes the pile when it fits", () => {
+    const state = setupGame({
+      hands: { 1: "C3 D9 SK S4" },
+      pile: "C9",
+      stock: "",
+      melds: { B: ["C6 C7 C8"] },
+    });
+    expect(chooseAction(projectView(state, 1)).type).toBe("takeDiscardPile");
+  });
+});

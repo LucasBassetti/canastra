@@ -14,5 +14,6 @@ export const actionValidator = v.union(
     plays: v.array(playValidator),
     discard: v.union(v.string(), v.null()),
   }),
+  v.object({ type: v.literal("endRound") }),
   v.object({ type: v.literal("startNextRound") }),
 );
