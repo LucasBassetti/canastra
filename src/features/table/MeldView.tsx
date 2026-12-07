@@ -1,6 +1,7 @@
+import { useDraggable } from "@dnd-kit/core";
 import { t } from "../../i18n/pt-BR";
 import { PlayingCard } from "../../ui/PlayingCard";
-import { dropIdForMeld, useDropTarget } from "./TableDnd";
+import { dropIdForMeld, STAGED_DRAG_PREFIX, useDropTarget } from "./TableDnd";
 import type { MeldViewModel } from "./types";
 import { useNewIds } from "./useNewIds";
 
@@ -35,6 +36,9 @@ export function MeldView({
   droppable = false,
 }: MeldViewProps) {
   const drop = useDropTarget(dropIdForMeld(meld.id), droppable);
+  // Our melds staged this turn can be dragged back to the hand (besides tapping them).
+  const canDragBack = meld.isStaged && onPress !== undefined;
+  const drag = useDraggable({ id: `${STAGED_DRAG_PREFIX}${meld.id}`, disabled: !canDragBack });
   // While cards are being dragged, only the melds they fit are outlined (the one under the
   // finger gets the strong yellow ring) and the rest fade back, like with a tap selection.
   const dropRing = drop.isOver
@@ -88,12 +92,17 @@ export function MeldView({
   if (onPress) {
     return (
       <button
-        ref={drop.setNodeRef}
+        ref={(el) => {
+          drop.setNodeRef(el);
+          drag.setNodeRef(el);
+        }}
         type="button"
+        {...(canDragBack ? { ...drag.attributes, ...drag.listeners } : {})}
+        style={canDragBack ? { touchAction: "none" } : undefined}
         onClick={onPress}
         aria-label={label}
         className={`relative rounded-[6px] outline-offset-2 transition-[scale,opacity] duration-150 ${
-          faded ? "opacity-45" : ""
+          drag.isDragging ? "opacity-35" : faded ? "opacity-45" : ""
         } ${
           dropRing ||
           (meld.isStaged

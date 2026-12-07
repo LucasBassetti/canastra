@@ -151,7 +151,7 @@ export const t = {
     stockOutEnd: "O monte acabou: encerre a rodada",
     tapPileOrStock: "Toque no lixo pra pegar ou no monte",
     takePile: (card: string) => `Monte um jogo limpo com o ${card}`,
-    confirmTake: "Toque num jogo pra tirar ele",
+    confirmTake: "Toque num jogo, ou arraste pra mão, pra tirar ele",
     needMorePoints: (n: number) => `Faltam ${n} pontos: baixe mais jogos`,
     selectCards: "Selecione cartas pra baixar ou descartar",
     oneSelected: "Toque no lixo pra descartar",

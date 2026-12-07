@@ -12,7 +12,14 @@ import { FlightLayer } from "./FlightLayer";
 import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
-import { DROP_NEW_MELD, DROP_PILE, meldIdFromDropId, TableDnd } from "./TableDnd";
+import {
+  DROP_HAND,
+  DROP_NEW_MELD,
+  DROP_PILE,
+  meldIdFromDropId,
+  STAGED_DRAG_PREFIX,
+  TableDnd,
+} from "./TableDnd";
 import { TeamPanel } from "./TeamPanel";
 import type { MeldViewModel, SeatMeta, SeatViewModel, TableDraft } from "./types";
 import { useHandOrder } from "./useHandOrder";
@@ -64,10 +71,14 @@ export function TableScreen({
   const hand = useHandOrder(c.hand, view.roundNumber);
   // Cards can be dropped on our melds while laying down (or building a take), and on the pile to discard.
   const canDrop = c.isMyTurn && !c.busy && (view.turn.phase === "play" || c.taking);
+  const stagedMeldCards = (id: string) =>
+    c.ourMelds.find((m) => `${STAGED_DRAG_PREFIX}${m.id}` === id)?.slots.map((s) => s.card) ?? [];
   const dragGroup = (id: CardId) =>
-    c.selectedIds.has(id) && c.selectedIds.size > 1
-      ? hand.cards.filter((card) => c.selectedIds.has(card.id)).map((card) => card.id)
-      : [id];
+    id.startsWith(STAGED_DRAG_PREFIX)
+      ? stagedMeldCards(id).map((card) => card.id)
+      : c.selectedIds.has(id) && c.selectedIds.size > 1
+        ? hand.cards.filter((card) => c.selectedIds.has(card.id)).map((card) => card.id)
+        : [id];
   // Melds already on the table when it opens shouldn't animate; anything laid later does.
   const onScreen = useRef(false);
   useEffect(() => {
@@ -132,13 +143,20 @@ export function TableScreen({
     <TableDnd
       dragGroup={dragGroup}
       accepts={(targetId, ids) => {
+        if (targetId === DROP_HAND) return true;
         if (!canDrop) return false;
         if (targetId === DROP_PILE) return ids.length === 1 && view.turn.phase === "play" && !c.taking;
         if (targetId === DROP_NEW_MELD) return c.formsMeld(ids);
         const meldId = meldIdFromDropId(targetId);
         return meldId !== null && c.fitsMeld(meldId, ids);
       }}
-      renderOverlay={(ids) => <DraggedCards cards={hand.cards.filter((card) => ids.includes(card.id))} />}
+      renderOverlay={(ids) => (
+        <DraggedCards
+          cards={[...hand.cards, ...c.ourMelds.flatMap((m) => m.slots.map((s) => s.card))].filter(
+            (card, i, all) => ids.includes(card.id) && all.findIndex((x) => x.id === card.id) === i,
+          )}
+        />
+      )}
       onReorder={(activeId, overId) => {
         const ids = hand.cards.map((card) => card.id);
         if (ids.includes(overId)) hand.reorder(arrayMove(ids, ids.indexOf(activeId), ids.indexOf(overId)));
@@ -148,6 +166,7 @@ export function TableScreen({
       }}
       onDropOnPile={(id) => c.discardCard(id)}
       onDropOnNewMeld={(ids) => c.layDownCards(ids)}
+      onReturnMeld={(meldId) => c.takeBackMeld(meldId)}
     >
       <main
         className="mx-auto flex h-dvh max-w-[520px] flex-col justify-between overflow-hidden pt-[max(4px,env(safe-area-inset-top))] pb-[max(6px,env(safe-area-inset-bottom))] [--hand-card-w:min(66px,calc((100vw-40px)/5.9))]"
