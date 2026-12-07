@@ -211,6 +211,38 @@ export const start = mutation({
   },
 });
 
+/**
+ * After a game ends, anyone seated starts a new one at the same table, with the same people
+ * and bots. Everyone still on the old game follows `currentGameId` to the new one.
+ */
+export const rematch = mutation({
+  args: { token: v.string(), gameId: v.id("games") },
+  handler: async (ctx, { token, gameId }) => {
+    const player = await requirePlayer(ctx, token);
+    const game = await ctx.db.get(gameId);
+    if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
+    const room = (await ctx.db.get(game.roomId)) as Doc<"rooms">;
+    if (seatOfPlayer(room, player._id) === -1) throw new ConvexError({ code: "NOT_SEATED" });
+    // Someone else already started it: just follow.
+    if (room.gameId && room.gameId !== gameId) return room.gameId;
+    if ((game.state as GameState).status !== "gameOver") throw new ConvexError({ code: "GAME_NOT_OVER" });
+
+    await touchPresence(ctx, player._id);
+    const seed = `${room.code}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+    const state = createGame(seed);
+    const newGameId = await ctx.db.insert("games", {
+      roomId: room._id,
+      state,
+      version: state.version,
+      takeover: [false, false, false, false],
+    });
+    const playing = { ...room, status: "playing" as const, gameId: newGameId };
+    await ctx.db.patch(room._id, { status: "playing", gameId: newGameId });
+    await scheduleNextStep(ctx, (await ctx.db.get(newGameId)) as Doc<"games">, playing);
+    return newGameId;
+  },
+});
+
 /** Lobby view of a room, or null when the code doesn't match any room. */
 export const get = query({
   args: { token: v.string(), code: v.string() },

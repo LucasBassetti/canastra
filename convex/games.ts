@@ -88,6 +88,8 @@ export const view = query({
     );
     return {
       roomCode: room.code,
+      /** The room's current game: differs from this one once someone started a rematch. */
+      currentGameId: room.gameId ?? gameId,
       seats,
       view: projectView(game.state as GameState, seat as Seat),
       draft: draftPreview(game),

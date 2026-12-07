@@ -176,6 +176,25 @@ export function HomeScreen() {
                   {t.home.join}
                 </Button>
               </div>
+              {/* In the home-screen app there's no address bar: paste the invite link instead. */}
+              {isStandalone() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .readText()
+                      .then((text) => {
+                        const pasted = parseRoomCode(text);
+                        if (pasted) navigate(`/sala/${pasted}`);
+                        else setError(t.menu.badLink);
+                      })
+                      .catch(() => setError(t.menu.pasteBelow))
+                  }
+                  className="min-h-[44px] text-[17px] font-semibold text-white/85 underline underline-offset-4"
+                >
+                  {t.menu.pasteRoomLink}
+                </button>
+              )}
             </form>
           </Panel>
 

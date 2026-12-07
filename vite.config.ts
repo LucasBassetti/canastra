@@ -20,6 +20,8 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
+        // Chrome/Android: a link to the site opens in the installed app, reusing its window.
+        launch_handler: { client_mode: ["navigate-existing", "auto"] },
         orientation: "portrait",
         theme_color: "#0a3a28",
         background_color: "#06281c",

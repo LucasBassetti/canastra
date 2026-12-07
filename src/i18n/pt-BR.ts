@@ -75,6 +75,8 @@ export const t = {
     tableCenter: "Mesa",
     chooseTitle: (host: string) => `${host} te chamou pra jogar`,
     chooseSubtitle: "Escolha seu lado na mesa",
+    openInAppTip: (code: string) =>
+      `Já tem o Canastra na tela do celular? Abra o jogo por lá e digite o código ${code}.`,
     chooseInProgress: "A partida já começou. Você entra no lugar de um robô, com as cartas dele.",
     withHost: (host: string) => `Jogar com ${host}`,
     withHostHint: "Vocês dois formam uma dupla",
@@ -140,6 +142,7 @@ export const t = {
     redraw: "Trocar carta",
     nextRound: "Próxima rodada",
     backHome: "Voltar ao início",
+    playAgain: "Jogar de novo",
   },
   hints: {
     tapStock: "Toque no monte pra comprar",
@@ -224,6 +227,7 @@ export const t = {
   menu: {
     reload: "Recarregar a página",
     pasteLink: "Colar link de uma sala",
+    pasteRoomLink: "Colar link da mesa",
     linkLabel: "Link ou código da sala",
     linkPlaceholder: "Link ou código",
     open: "Abrir",
