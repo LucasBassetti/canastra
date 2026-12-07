@@ -50,6 +50,8 @@ export type TurnController = {
     goOut: boolean;
     redraw: boolean;
     confirmTake: boolean;
+    /** Stock empty at the start of the turn: the round can be ended. */
+    endRound: boolean;
   };
   toggleCard: (id: CardId) => void;
   selectCards: (ids: CardId[]) => void;
@@ -73,6 +75,7 @@ export type TurnController = {
   undo: () => void;
   goOut: () => void;
   redraw: () => void;
+  endRound: () => void;
   confirmGoOut: { open: boolean; confirm: () => void; cancel: () => void };
 };
 
@@ -282,7 +285,7 @@ export function useTurnController(
 
   const emptyHand = preview.hand.length === 0;
   const can = {
-    draw: drawPhase && !taking && !busy,
+    draw: drawPhase && !taking && !busy && view.stockCount > 0,
     // Only when the top card actually fits: otherwise the pile can't be taken anyway.
     takePile: drawPhase && !taking && !busy && takeAnalysis.kind === "fits",
     discard: playPhase && !busy && selected.size === 1,
@@ -292,6 +295,7 @@ export function useTurnController(
     goOut: playPhase && !busy && emptyHand && hasCleanCanasta(preview.melds),
     redraw: playPhase && !busy && view.turn.canRedraw && staged.length === 0,
     confirmTake: taking && !busy && takeCheck?.ok === true,
+    endRound: drawPhase && !taking && !busy && view.stockCount === 0,
   };
 
   // ------------------------------------------------------------------ hint
@@ -299,7 +303,9 @@ export function useTurnController(
   let hint = "";
   if (drawPhase && !taking) {
     // The status panel says whether the pile fits; the footer only says what to tap.
-    hint = takeAnalysis.kind === "fits" ? t.hints.tapPileOrStock : t.hints.tapStock;
+    if (view.stockCount === 0)
+      hint = takeAnalysis.kind === "fits" ? t.hints.stockOutTake : t.hints.stockOutEnd;
+    else hint = takeAnalysis.kind === "fits" ? t.hints.tapPileOrStock : t.hints.tapStock;
   } else if (taking) {
     if (staged.length === 0) hint = t.hints.takePile(topName);
     else if (takeCheck?.ok) hint = t.hints.confirmTake;
@@ -368,6 +374,7 @@ export function useTurnController(
     undo,
     goOut: () => commit(null),
     redraw: () => void run({ type: "redrawFirstCard" }),
+    endRound: () => void run({ type: "endRound" }),
     confirmGoOut: {
       open: goOutPending !== null,
       confirm: () => {

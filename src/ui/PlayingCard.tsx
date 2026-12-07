@@ -47,9 +47,17 @@ type PlayingCardProps = {
   size: CardSize;
   selected?: boolean;
   className?: string;
+  /** Small meld cards: only the corner suit, without the big pip peeking out under it. */
+  compact?: boolean;
 };
 
-export function PlayingCard({ card, size, selected = false, className = "" }: PlayingCardProps) {
+export function PlayingCard({
+  card,
+  size,
+  selected = false,
+  className = "",
+  compact = false,
+}: PlayingCardProps) {
   const s = SIZE_CLASSES[size];
 
   if (card === null) {
@@ -107,7 +115,9 @@ export function PlayingCard({ card, size, selected = false, className = "" }: Pl
         </span>
         <span className={`${s.suit} mt-[1px]`}>{symbol}</span>
       </div>
-      <span className={`${s.pip} absolute right-[5px] bottom-[2px] leading-none`}>{symbol}</span>
+      {!compact && (
+        <span className={`${s.pip} absolute right-[5px] bottom-[2px] leading-none`}>{symbol}</span>
+      )}
     </div>
   );
 }

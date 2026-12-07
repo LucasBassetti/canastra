@@ -93,6 +93,7 @@ export function TableScreen({
     if (c.can.undo) actions.push({ label: t.actions.undo, onPress: c.undo, icon: "undo" });
     if (c.can.redraw) actions.push({ label: t.actions.redraw, onPress: c.redraw, icon: "redraw" });
     if (c.can.goOut) actions.push({ label: t.actions.goOut, onPress: c.goOut, primary: true });
+    if (c.can.endRound) actions.push({ label: t.actions.endRound, onPress: c.endRound, primary: true });
   }
 
   let detail: ReactNode = null;

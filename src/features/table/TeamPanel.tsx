@@ -23,6 +23,9 @@ type TeamPanelProps = {
   droppable?: boolean;
 };
 
+/** Below this card width melds switch to compact cards (one suit, ribbon as a colored line). */
+const COMPACT_BELOW = 34;
+
 const SIDE_STYLES: Record<TeamSide, { panel: string; title: string }> = {
   them: { panel: "border-them bg-them/12", title: "bg-them-strong" },
   us: { panel: "border-us bg-us/12", title: "bg-us-strong" },
@@ -136,6 +139,7 @@ export function TeamPanel({
               animateOnMount={animateNew}
               outlined={fittingMeldIds?.has(meld.id) ?? false}
               dimmed={fittingMeldIds !== null && !fittingMeldIds.has(meld.id)}
+              compact={cardWidth < COMPACT_BELOW}
               droppable={droppable}
             />
           ))}
