@@ -33,8 +33,18 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,ico}"],
-        navigateFallback: "/index.html",
+        // The page itself is not precached: it's fetched network-first on every launch, so an
+        // installed app opens the latest version right away (assets are hashed, so a new page
+        // simply asks for new files). The cached copy is only used offline.
+        globPatterns: ["**/*.{js,css,svg,png,ico}"],
+        navigateFallback: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === "navigate",
+            handler: "NetworkFirst",
+            options: { cacheName: "pages", networkTimeoutSeconds: 4 },
+          },
+        ],
       },
     }),
   ],

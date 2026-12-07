@@ -63,6 +63,24 @@ describe("analyzeTake", () => {
     expect(r.kind).toBe("fits");
   });
 
+  it("opens with clean melds when they reach the minimum, even if a dirty one scores more", () => {
+    // H4 H5 + H6 (15) · S♠ J-A (45) · D9 D10 DJ (30) = 90 clean; CQ CK JK (40) stays in hand.
+    const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D9 D10 DJ CQ CK JK C3" }, pile: "H6" });
+    expect(r.kind).toBe("fits");
+    if (r.kind === "fits") expect(r.plays.flatMap((p) => p.cardIds)).not.toContain("JK1");
+  });
+
+  it("prefers a dirty meld a same-suit 2 can clean over one with a joker", () => {
+    // 15 + 45 = 60; 20 more: D2 D4 D5 (the 2♦ waits for the 3♦) instead of C8 C9 JK.
+    const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D2 D4 D5 C8 C9 JK S3" }, pile: "H6" });
+    expect(r.kind).toBe("fits");
+    if (r.kind === "fits") {
+      const ids = r.plays.flatMap((p) => p.cardIds);
+      expect(ids).toContain("D2a");
+      expect(ids).not.toContain("JK1");
+    }
+  });
+
   it("suggests an opening when the hand reaches the minimum", () => {
     const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D9 D10 DJ C3 C8" }, pile: "H6" });
     expect(r.kind).toBe("fits");

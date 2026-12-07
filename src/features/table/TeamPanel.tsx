@@ -25,6 +25,8 @@ type TeamPanelProps = {
 
 /** Below this card width melds switch to compact cards (one suit, ribbon as a colored line). */
 const COMPACT_BELOW = 34;
+/** Card width a panel keeps, room permitting, however crowded the other side is. */
+const COMFORT_CARD = 44;
 
 const SIDE_STYLES: Record<TeamSide, { panel: string; title: string }> = {
   them: { panel: "border-them bg-them/12", title: "bg-them-strong" },
@@ -95,6 +97,11 @@ export function TeamPanel({
   const weight =
     HEADER_ROOM +
     (lengths.length === 0 ? EMPTY_ROOM : meldsHeight(lengths, MELD_CARD_MAX, box.width || 340) + 8);
+  // Shares follow the weights, but the header is fixed: a side with few melds next to a crowded
+  // one ended up with tiny cards. Guarantee readable cards (COMFORT_CARD wide) when there's room,
+  // capped so both panels and the hand still fit.
+  const comfort =
+    lengths.length === 0 ? 0 : HEADER_ROOM + meldsHeight(lengths, COMFORT_CARD, box.width || 340) + 8;
 
   return (
     <section
@@ -105,6 +112,7 @@ export function TeamPanel({
         {
           flex: `${weight} 1 0px`,
           maxHeight: `${weight + 12}px`,
+          minHeight: comfort > 0 ? `min(${Math.round(comfort)}px, 26dvh)` : undefined,
           "--meld-card-w": `${cardWidth}px`,
         } as CSSProperties
       }

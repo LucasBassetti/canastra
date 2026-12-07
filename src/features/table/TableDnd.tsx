@@ -19,6 +19,10 @@ const DROP_PREFIX = "drop:";
 const MELD_PREFIX = "drop:meld:";
 export const DROP_PILE = "drop:pile";
 export const DROP_NEW_MELD = "drop:new";
+/** The hand, as a target for melds staged this turn being dragged back. */
+export const DROP_HAND = "drop:hand";
+/** Drag ids of melds staged this turn (as opposed to hand cards). */
+export const STAGED_DRAG_PREFIX = "staged:";
 export const dropIdForMeld = (meldId: string) => `${MELD_PREFIX}${meldId}`;
 export const meldIdFromDropId = (id: string) =>
   id.startsWith(MELD_PREFIX) ? id.slice(MELD_PREFIX.length) : null;
@@ -51,6 +55,8 @@ type TableDndProps = {
   onDropOnMeld: (meldId: string, cardIds: CardId[]) => void;
   onDropOnPile: (cardId: CardId) => void;
   onDropOnNewMeld: (cardIds: CardId[]) => void;
+  /** A meld staged this turn was dragged back onto the hand. */
+  onReturnMeld: (meldId: string) => void;
 };
 
 type DragState = { dragged: CardId[] | null; accepts: TableDndProps["accepts"] };
@@ -69,6 +75,10 @@ export function TableDnd(props: TableDndProps) {
     setDragged(null);
     if (!over) return;
     const target = String(over.id);
+    if (String(active.id).startsWith(STAGED_DRAG_PREFIX)) {
+      if (target === DROP_HAND) props.onReturnMeld(String(active.id).slice(STAGED_DRAG_PREFIX.length));
+      return;
+    }
     if (target.startsWith(MELD_PREFIX)) props.onDropOnMeld(target.slice(MELD_PREFIX.length), group);
     else if (target === DROP_PILE) {
       if (group.length === 1) props.onDropOnPile(group[0] as CardId);

@@ -7,6 +7,7 @@ import { t } from "../../i18n/pt-BR";
 import { EASE_OUT } from "../../lib/motion";
 import { PlayingCard } from "../../ui/PlayingCard";
 import type { HandGroup } from "./handGroups";
+import { DROP_HAND, STAGED_DRAG_PREFIX, useDropTarget } from "./TableDnd";
 import { useFlip } from "./useFlip";
 
 const SINGLE_ROW_MAX = 8;
@@ -58,15 +59,22 @@ export function HandView(props: HandViewProps) {
   const rows = splitRows(cards);
   const root = useRef<HTMLElement>(null);
   // While dragging, dnd-kit moves the cards itself.
-  const dragging = useDndContext().active !== null;
+  const activeDrag = useDndContext().active;
+  const dragging = activeDrag !== null;
   useFlip(root, ids.join(), dragging);
+  // While a staged meld is being dragged, the hand is where it goes back.
+  const returning = String(activeDrag?.id ?? "").startsWith(STAGED_DRAG_PREFIX);
+  const handDrop = useDropTarget(DROP_HAND, returning);
 
   return (
     <section
-      ref={root}
+      ref={(el) => {
+        root.current = el;
+        handDrop.setNodeRef(el);
+      }}
       data-fly="hand"
       aria-label={t.table.yourHand}
-      className="px-2 pt-4 [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] [--row-w:calc(min(100vw,520px)-40px)]"
+      className={`px-2 pt-4 [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] [--row-w:calc(min(100vw,520px)-40px)] rounded-2xl transition-[background-color] duration-150 ${returning ? (handDrop.isOver ? "bg-turn/25" : "bg-white/8") : ""}`}
     >
       <SortableContext items={ids} strategy={rectSortingStrategy}>
         {rows.map((row, rowIndex) => (

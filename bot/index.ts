@@ -62,6 +62,8 @@ function shouldRedraw(view: PlayerView): boolean {
  * Before opening, wait for the pile to grow, unless waiting got risky.
  */
 export const MIN_PILE_TO_OPEN = 6;
+/** Below this many cards, a pile that only feeds a finished clean canasta is left alone. */
+const SMALL_PILE = 4;
 
 function chooseDraw(view: PlayerView): Action {
   const top = view.discardPile.at(-1);
@@ -75,7 +77,13 @@ function chooseDraw(view: PlayerView): Action {
   const hurry = view.stockCount <= LATE_GAME_STOCK || hasCleanCanasta(view.melds[otherTeam(view.team)]);
   if (!opened && !hurry && view.discardPile.length < MIN_PILE_TO_OPEN) return { type: "drawFromStock" };
   const plays = planTake(view, top);
-  return plays ? { type: "takeDiscardPile", plays } : { type: "drawFromStock" };
+  if (!plays) return { type: "drawFromStock" };
+  // A small pile whose top only grows a finished clean canasta isn't worth it: the canasta
+  // gains a card and the hand a few more to get rid of. Draw instead, unless time is short.
+  if (!hurry && view.discardPile.length < SMALL_PILE && onlyGrowsCanasta(view, plays)) {
+    return { type: "drawFromStock" };
+  }
+  return { type: "takeDiscardPile", plays };
 }
 
 /** Hand cards a pile take must leave so the turn can still end with a discard and a card kept. */
@@ -86,12 +94,16 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
   const opened = ctx.opened;
   const candidates: Play[][] = [];
 
+  // After opening, best uses of the top card first: a clean meld still short of a canasta,
+  // then a new meld, and only then growing a finished clean canasta (little gain, see chooseDraw).
+  const ontoCanasta: Play[][] = [];
   if (opened) {
     for (const meld of ctx.melds) {
       if (isDirty(meld) || meld.suit !== top.suit) continue;
       const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), top]);
       if (arrangement && !isDirty(arrangement)) {
-        candidates.push([{ type: "extendMeld", meldId: meld.id, cardIds: [top.id] }]);
+        const play: Play[] = [{ type: "extendMeld", meldId: meld.id, cardIds: [top.id] }];
+        (isCleanCanasta(meld) ? ontoCanasta : candidates).push(play);
       }
     }
   }
@@ -110,10 +122,21 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
     }
   }
 
+  candidates.push(...ontoCanasta);
   for (const plays of candidates) {
     if (resolveTakeDiscardPile(ctx, view.discardPile, plays).ok) return plays;
   }
   return null;
+}
+
+/** Whether a take only grows a finished clean canasta with the pile's top card. */
+function onlyGrowsCanasta(view: PlayerView, plays: Play[]): boolean {
+  const melds = view.melds[view.team];
+  return (
+    plays.length === 1 &&
+    plays[0]?.type === "extendMeld" &&
+    melds.some((m) => m.id === (plays[0] as { meldId: string }).meldId && isCleanCanasta(m))
+  );
 }
 
 // ---------------------------------------------------------------- play phase

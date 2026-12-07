@@ -62,6 +62,8 @@ export type TurnController = {
   discardSelected: () => void;
   layDownSelected: () => void;
   pressMeld: (meldId: string) => void;
+  /** Takes a meld staged this turn back into the hand. */
+  takeBackMeld: (meldId: string) => void;
   /** Our melds (including ones staged this turn) that take every selected card. */
   fittingMeldIds: ReadonlySet<string>;
   /** Whether these cards can go into this meld right now. */
@@ -366,6 +368,9 @@ export function useTurnController(
     discardSelected: () => commit([...selected][0] as CardId),
     layDownSelected,
     pressMeld,
+    takeBackMeld: (meldId) => {
+      if (meldId.startsWith(STAGED_PREFIX)) removeStagedMeld(Number(meldId.slice(STAGED_PREFIX.length)) - 1);
+    },
     addCardsToMeld,
     layDownCards,
     discardCard: (cardId) => {

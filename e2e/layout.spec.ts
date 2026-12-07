@@ -274,3 +274,22 @@ test("with the stock empty, the player can end the round", async ({ browser }) =
   await expect(page.getByText(/O monte acabou/)).toBeVisible();
   await page.screenshot({ path: ".context/screenshots/stock-out-390.png" });
 });
+
+test("a meld being laid down can be dragged back to the hand", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa?lixo");
+  await page.getByRole("button", { name: /^Pegar o lixo, / }).click();
+  const ours = page.locator("section[aria-labelledby='team-us']");
+  const staged = ours.getByRole("button", { name: /jogo/ });
+  const before = await staged.count();
+  expect(before).toBeGreaterThan(1);
+  // Drag the last staged meld onto the hand.
+  const from = (await staged.last().boundingBox())!;
+  const hand = (await page.getByRole("region", { name: "Sua mão" }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 20, { steps: 4 });
+  await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2, { steps: 20 });
+  await page.mouse.up();
+  await expect(staged).toHaveCount(before - 1);
+});

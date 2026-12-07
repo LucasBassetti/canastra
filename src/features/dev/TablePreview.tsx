@@ -17,6 +17,8 @@ const lopsided = params.has("desigual");
 const pileOpening = params.has("lixo");
 // /dev/mesa?fim: the stock ran out and it's our turn: take the pile or end the round.
 const stockOut = params.has("fim");
+// /dev/mesa?abrindo: their side is crowded and ours has three small melds (a first opening).
+const lopsidedOpening = params.has("abrindo");
 
 const openedTable = setupGame({
   hands: {
@@ -90,22 +92,44 @@ function buildCrowdedTable(ourMelds: string[] = CROWDED_TABLE.ourMelds) {
   round.stock = rest;
   return state;
 }
-const state = stockOut
-  ? (() => {
-      const s = buildCrowdedTable();
-      s.round.stock = [];
-      s.round.stockExhausted = true;
-      return s;
-    })()
-  : pileOpening
-    ? pileOpeningTable
-    : lopsided
-      ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
-      : crowded
-        ? buildCrowdedTable()
-        : notOpened
-          ? notOpenedTable
-          : openedTable;
+const state = lopsidedOpening
+  ? setupGame({
+      hands: { 0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5", 1: "S2 S3", 2: "C10 CQ", 3: "H8 H9" },
+      stock: "H10 HJ C4",
+      pile: "S4 DQ",
+      melds: {
+        B: [
+          "CQ CK CA",
+          "D10 DJ DQ DK S2",
+          "S6 S7 S8 S9 S10 SJ SQ SK",
+          "S3 S4 S5",
+          "H4 H5 H6 H7",
+          "HJ HQ HK",
+          "DA D2 D3 D4",
+          "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
+        ],
+        A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
+      },
+      turnSeat: 0,
+      phase: "play",
+      scores: { A: 3665, B: 2170 },
+    })
+  : stockOut
+    ? (() => {
+        const s = buildCrowdedTable();
+        s.round.stock = [];
+        s.round.stockExhausted = true;
+        return s;
+      })()
+    : pileOpening
+      ? pileOpeningTable
+      : lopsided
+        ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
+        : crowded
+          ? buildCrowdedTable()
+          : notOpened
+            ? notOpenedTable
+            : openedTable;
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },
