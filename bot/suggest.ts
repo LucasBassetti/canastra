@@ -4,7 +4,7 @@ import { resolveTakeDiscardPile } from "../engine/plays";
 import type { Play } from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { keepAfterTake, planTake } from "./index";
-import { bestOpeningMelds } from "./opening";
+import { bestOpeningMelds, cleanestOpeningMelds } from "./opening";
 import { findCleanRuns } from "./runs";
 
 /**
@@ -72,6 +72,30 @@ export function analyzeTake(view: PlayerView): TakeAnalysis {
       return arrangement !== null && !isDirty(arrangement);
     });
   if (withTop.length === 0 && !extendsOurs) return { kind: "noFit" };
+
+  // Opening through the pile: suggest the cleanest way to reach the minimum (clean melds,
+  // then dirty ones that can still turn clean, then other dirty ones).
+  if (!opened && withTop.length > 0) {
+    const rest = view.hand.filter((c) => !withTop.includes(c));
+    const need = view.openingMinimum[view.team] - points(withTop);
+    const cleanest = cleanestOpeningMelds(rest, keepAfterTake(view), need, withTop.length >= 7);
+    if (cleanest) {
+      const plays: Play[] = [{ type: "newMeld", cardIds: withTop.map((c) => c.id) }, ...cleanest.plays];
+      let n = 0;
+      const legal = resolveTakeDiscardPile(
+        {
+          hand: view.hand,
+          melds: view.melds[view.team],
+          opened: false,
+          openingMinimum: view.openingMinimum[view.team],
+          newMeldId: () => `s${n++}`,
+        },
+        view.discardPile,
+        plays,
+      ).ok;
+      if (legal) return { kind: "fits", plays };
+    }
+  }
 
   const plays = planTake(view, top);
   if (plays) return { kind: "fits", plays: trimToOpening(view, plays, top) };

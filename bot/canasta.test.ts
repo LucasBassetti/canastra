@@ -171,3 +171,27 @@ describe("bot when the stock is empty", () => {
     expect(chooseAction(projectView(state, 1)).type).toBe("takeDiscardPile");
   });
 });
+
+describe("bot and small piles that only feed a clean canasta", () => {
+  const melds = { B: ["H3 H4 H5 H6 H7 H8 H9", "C6 C7 C8 C9 C10"] };
+
+  it("draws instead of taking a 2-card pile just to grow a finished clean canasta", () => {
+    const state = setupGame({ hands: { 1: "S4 D9 SK C3" }, pile: "D5 H10", stock: longStock, melds });
+    expect(chooseAction(projectView(state, 1)).type).toBe("drawFromStock");
+  });
+
+  it("takes a bigger pile even if it only grows the canasta", () => {
+    const state = setupGame({
+      hands: { 1: "S4 D9 SK C3" },
+      pile: "D5 S6 D7 S8 H10",
+      stock: longStock,
+      melds,
+    });
+    expect(chooseAction(projectView(state, 1)).type).toBe("takeDiscardPile");
+  });
+
+  it("takes a small pile whose top moves a clean meld toward a canasta", () => {
+    const state = setupGame({ hands: { 1: "S4 D9 SK C3" }, pile: "D5 CJ", stock: longStock, melds });
+    expect(chooseAction(projectView(state, 1)).type).toBe("takeDiscardPile");
+  });
+});

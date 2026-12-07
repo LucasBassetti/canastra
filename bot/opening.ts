@@ -7,7 +7,12 @@ import { allDirtyRuns, findCleanRuns, isWildCard } from "./runs";
 const points = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c), 0);
 const NODE_LIMIT = 20_000;
 
-type Option = { cards: Card[]; points: number; cleanCanasta: boolean };
+/** 0 clean · 1 dirty with a same-suit 2 (turns clean when the missing card arrives) · 2 dirty. */
+type Quality = 0 | 1 | 2;
+type Option = { cards: Card[]; points: number; cleanCanasta: boolean; quality: Quality };
+
+/** How much each kind of meld "costs" when choosing how to open: clean ones first. */
+const QUALITY_COST: Record<Quality, number> = { 0: 0, 1: 1, 2: 3 };
 
 /** Every meld worth considering from a hand: clean runs, a clean run plus one wild, dirty runs. */
 function meldOptions(hand: readonly Card[]): Option[] {
@@ -20,10 +25,14 @@ function meldOptions(hand: readonly Card[]): Option[] {
       .sort()
       .join();
     if (options.has(key)) return;
+    const wild = arrangement.slots.find((slot) => slot.isWild)?.card;
+    const suit = arrangement.slots.find((slot) => !slot.isWild)?.card.suit;
+    const quality: Quality = !wild ? 0 : wild.rank === "2" && wild.suit === suit ? 1 : 2;
     options.set(key, {
       cards,
       points: points(cards),
       cleanCanasta: cards.length >= 7 && !isDirty(arrangement),
+      quality,
     });
   };
 
@@ -87,5 +96,68 @@ export function bestOpeningMelds(
   return {
     plays: best.chosen.map((o) => ({ type: "newMeld", cardIds: o.cards.map((c) => c.id) })),
     points: best.points,
+  };
+}
+
+/**
+ * For a person opening through the pile: the cheapest set of melds that reaches `need` points,
+ * preferring clean melds, then dirty ones a same-suit 2 can still clean, then other dirty ones;
+ * among equals, fewer cards laid (more left to decide), then more points. Null when no set
+ * reaches the minimum while leaving `keepInHand` cards.
+ */
+export function cleanestOpeningMelds(
+  hand: readonly Card[],
+  keepInHand: number,
+  need: number,
+  hasCleanCanasta = false,
+): { plays: Play[]; points: number } | null {
+  const options = meldOptions(hand);
+  type Pick = { chosen: Option[]; points: number; cost: number; cards: number };
+  let best: Pick | null = null;
+  let nodes = 0;
+  const better = (a: Pick, b: Pick | null) =>
+    !b ||
+    a.cost < b.cost ||
+    (a.cost === b.cost && (a.cards < b.cards || (a.cards === b.cards && a.points > b.points)));
+
+  const search = (
+    from: number,
+    used: Set<Card>,
+    chosen: Option[],
+    total: number,
+    cost: number,
+    clean: boolean,
+  ) => {
+    if (++nodes > NODE_LIMIT) return;
+    if (best && cost > best.cost) return;
+    const left = hand.length - used.size;
+    if (total >= need && (left >= keepInHand || clean)) {
+      const pick = { chosen: [...chosen], points: total, cost, cards: used.size };
+      if (better(pick, best)) best = pick;
+      return; // adding more melds only costs more or lays more cards
+    }
+    for (let i = from; i < options.length; i++) {
+      const option = options[i] as Option;
+      if (option.cards.some((c) => used.has(c))) continue;
+      for (const c of option.cards) used.add(c);
+      chosen.push(option);
+      search(
+        i + 1,
+        used,
+        chosen,
+        total + option.points,
+        cost + QUALITY_COST[option.quality],
+        clean || option.cleanCanasta,
+      );
+      chosen.pop();
+      for (const c of option.cards) used.delete(c);
+    }
+  };
+  search(0, new Set(), [], 0, 0, hasCleanCanasta);
+  const found = best as Pick | null;
+  if (!found) return null;
+  return {
+    plays: found.chosen.map((o) => ({ type: "newMeld", cardIds: o.cards.map((c) => c.id) })),
+    points: found.points,
   };
 }
