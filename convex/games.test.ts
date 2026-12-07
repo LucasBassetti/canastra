@@ -151,6 +151,27 @@ describe("joining a game in progress", () => {
   });
 });
 
+describe("playing again", () => {
+  it("starts a new game at the same table after game over, and the old one points to it", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await expect(t.mutation(api.rooms.rematch, { token: TOKEN, gameId })).rejects.toThrow(/GAME_NOT_OVER/);
+    await t.run(async (ctx) => {
+      const game = (await ctx.db.get(gameId))!;
+      await ctx.db.patch(gameId, { state: { ...game.state, status: "gameOver", winner: "A" } });
+    });
+
+    const next = await t.mutation(api.rooms.rematch, { token: TOKEN, gameId });
+    expect(next).not.toBe(gameId);
+    const old = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(old.currentGameId).toBe(next);
+    const fresh = await t.query(api.games.view, { token: TOKEN, gameId: next });
+    expect(fresh.view.status).toBe("playing");
+    expect(fresh.view.scores).toEqual({ A: 0, B: 0 });
+    // Pressing it again (or a second player pressing it) follows instead of starting another.
+    expect(await t.mutation(api.rooms.rematch, { token: TOKEN, gameId })).toBe(next);
+  });
+});
+
 describe("abandoned tables", () => {
   it("bots stop when no person is online and resume when someone comes back", async () => {
     const { t, gameId } = await setupRoomWithBots();

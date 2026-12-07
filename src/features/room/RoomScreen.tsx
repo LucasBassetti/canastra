@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import { t } from "../../i18n/pt-BR";
 import { errorMessage } from "../../lib/errors";
+import { isIOS, isStandalone } from "../../lib/installPrompt";
 import { getSavedName, getToken } from "../../lib/session";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
@@ -31,6 +32,7 @@ export function RoomScreen() {
         <Panel>
           <NameForm onDone={() => setHasName(true)} />
         </Panel>
+        <OpenInAppTip code={code.toUpperCase()} />
       </Screen>
     );
   }
@@ -146,6 +148,8 @@ function ChooseSide({ room }: { room: RoomInfo }) {
           icon={<VersusIcon />}
         />
       </div>
+
+      <OpenInAppTip code={room.code} />
 
       {error && (
         <p role="alert" className="text-center text-[17px] font-semibold text-[#ffb4b4]">
@@ -502,5 +506,18 @@ function VersusIcon() {
     >
       <path d="M4 5l7 7M4 5h4M4 5v4M20 5l-7 7M20 5h-4M20 5v4M6 19l3-3M18 19l-3-3" />
     </svg>
+  );
+}
+
+/**
+ * On iPhone a link always opens in Safari, even with the game on the home screen (and Safari
+ * keeps separate data). Point people who installed it back to the app, with the code to type.
+ */
+function OpenInAppTip({ code }: { code: string }) {
+  if (!isIOS() || isStandalone()) return null;
+  return (
+    <p className="rounded-2xl bg-felt-950/50 px-4 py-3 text-center text-[16px] text-white/80">
+      {t.room.openInAppTip(code)}
+    </p>
   );
 }

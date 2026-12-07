@@ -26,8 +26,15 @@ export function GameScreen() {
   const { gameId } = useParams();
   const id = gameId as Id<"games">;
   const data = useQuery(api.games.view, { token: getToken(), gameId: id });
+  const navigate = useNavigate();
   useHeartbeat(id);
   useWakeLock();
+
+  // Someone started a new game at this table: follow everyone there.
+  const nextGameId = data?.currentGameId && data.currentGameId !== id ? data.currentGameId : null;
+  useEffect(() => {
+    if (nextGameId) navigate(`/jogo/${nextGameId}`, { replace: true });
+  }, [nextGameId, navigate]);
 
   if (data === undefined) {
     return (
@@ -65,6 +72,7 @@ function GameTable({
   seats: SeatMeta[];
   draft: TableDraft | null;
 }) {
+  const rematch = useMutation(api.rooms.rematch);
   const navigate = useNavigate();
   const act = useMutation(api.games.act);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -113,6 +121,11 @@ function GameTable({
           gameOver={view.status === "gameOver" && view.winner ? { winner: view.winner } : null}
           onNext={() => void send({ type: "startNextRound" })}
           onHome={() => navigate("/")}
+          onRematch={() =>
+            void rematch({ token: getToken(), gameId })
+              .then((next) => navigate(`/jogo/${next}`, { replace: true }))
+              .catch(() => {})
+          }
         />
       )}
 

@@ -13,6 +13,8 @@ type Props = {
   gameOver: { winner: TeamId } | null;
   onNext: () => void;
   onHome: () => void;
+  /** Game over: a new game at the same table, same people and bots. */
+  onRematch: () => void;
 };
 
 const ROWS: Array<[keyof TeamRoundScore, string]> = [
@@ -25,7 +27,16 @@ const ROWS: Array<[keyof TeamRoundScore, string]> = [
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-export function RoundSummaryDialog({ summary, myTeam, mySeat, seats, gameOver, onNext, onHome }: Props) {
+export function RoundSummaryDialog({
+  summary,
+  myTeam,
+  mySeat,
+  seats,
+  gameOver,
+  onNext,
+  onHome,
+  onRematch,
+}: Props) {
   const them = otherTeam(myTeam);
   const who =
     summary.wentOutSeat === null
@@ -100,7 +111,12 @@ export function RoundSummaryDialog({ summary, myTeam, mySeat, seats, gameOver, o
 
       <div className="mt-5 flex flex-col gap-2">
         {gameOver ? (
-          <Button onClick={onHome}>{t.actions.backHome}</Button>
+          <>
+            <Button onClick={onRematch}>{t.actions.playAgain}</Button>
+            <Button variant="secondary" onClick={onHome}>
+              {t.actions.backHome}
+            </Button>
+          </>
         ) : (
           <>
             <Button onClick={onNext}>{t.actions.nextRound}</Button>
