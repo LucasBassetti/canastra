@@ -10,7 +10,8 @@ import { findCleanRuns, isWildCard } from "./runs";
  */
 export function baselineAction(view: PlayerView): Action {
   if (view.status === "roundOver") return { type: "startNextRound" };
-  if (view.turn.phase === "draw") return { type: "drawFromStock" };
+  if (view.turn.phase === "draw")
+    return view.stockCount > 0 ? { type: "drawFromStock" } : { type: "endRound" };
 
   const runs = findCleanRuns(view.hand);
   let plays: Play[] = runs.map((run) => ({ type: "newMeld", cardIds: run.map((c) => c.id) }));

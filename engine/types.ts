@@ -28,6 +28,8 @@ export type Action =
   | { type: "takeDiscardPile"; plays: Play[] }
   /** Plays plus the discard. `discard: null` only when going out with an empty hand. */
   | { type: "commitTurn"; plays: Play[]; discard: CardId | null }
+  /** Stock empty, at the start of a turn: end the round instead of taking the pile (REGRAS §8.2). */
+  | { type: "endRound" }
   | { type: "startNextRound" };
 
 export type RuleError =
@@ -48,7 +50,9 @@ export type RuleError =
   | { code: "MUST_KEEP_A_CARD" }
   | { code: "NEEDS_CLEAN_MELD" }
   | { code: "PILE_MELD_STAYS_CLEAN" }
-  | { code: "REDRAW_NOT_ALLOWED" };
+  | { code: "REDRAW_NOT_ALLOWED" }
+  | { code: "STOCK_EMPTY" }
+  | { code: "STOCK_NOT_EMPTY" };
 
 export type RoundEndReason = "wentOut" | "stockExhausted";
 

@@ -139,7 +139,7 @@ type Play =
 `applyAction(state, seat, action) → { ok: true, state, events } | { ok: false, error: RuleError }`.
 `RuleError` is a typed code plus data (e.g. `{ code: "OPENING_MINIMUM_NOT_MET", needed: 80, got: 65 }`); the UI maps codes to Portuguese copy.
 
-Rules enforced on `commitTurn`: plays valid in order, opening minimum if not opened, hand never empty unless team has a clean canasta (then it is `goOut`), discard required unless going out. Round end on go-out or after the turn that drew the last stock card. Scoring per `REGRAS.md` §8.
+Rules enforced on `commitTurn`: plays valid in order, opening minimum if not opened, hand never empty unless team has a clean canasta (then it is `goOut`), discard required unless going out. Round end on go-out, or when a player whose turn starts with the stock empty sends `endRound` instead of taking the pile. Scoring per `REGRAS.md` §8.
 
 ### 5.5 Views
 
