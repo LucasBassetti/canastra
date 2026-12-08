@@ -1,4 +1,3 @@
-import { useDndContext } from "@dnd-kit/core";
 import { type MutableRefObject, type ReactNode, useEffect, useState } from "react";
 import type { CardId } from "../../../engine/cards";
 import { t } from "../../i18n/pt-BR";
@@ -14,9 +13,6 @@ type HandGroupsBarProps = {
   laidPoints?: number | null;
   onSelectGroup: (ids: CardId[]) => void;
   onOrganize: () => void;
-  /** Discards the one selected card; the button is shown only while it's our turn to play. */
-  onDiscard?: () => void;
-  canDiscard?: boolean;
   /** While a single discardable card is held, the sort button turns into a discard target. */
   discardDropEnabled?: boolean;
   /** Set once the held card has rested on the target long enough to count. */
@@ -32,8 +28,6 @@ export function HandGroupsBar({
   laidPoints = null,
   onSelectGroup,
   onOrganize,
-  onDiscard,
-  canDiscard = false,
   discardDropEnabled = false,
   discardArmed,
   onMenu,
@@ -53,9 +47,6 @@ export function HandGroupsBar({
       <SortIcon />
     </button>
   );
-  // While cards are being dragged the sort spot is the discard target; hide the tap button.
-  const dragging = useDndContext().active !== null;
-
   return (
     <div className="flex items-center gap-2 px-2 pt-1.5">
       <button
@@ -117,23 +108,6 @@ export function HandGroupsBar({
         )}
       </div>
       {discardDropEnabled ? <DiscardTarget armed={discardArmed}>{sortButton}</DiscardTarget> : sortButton}
-      {onDiscard && !dragging && (
-        <button
-          type="button"
-          onClick={onDiscard}
-          disabled={!canDiscard}
-          aria-label={t.table.discardSelected}
-          title={t.table.discardSelected}
-          // Yellow when exactly one card is selected and it can go to the pile now.
-          className={`grid size-10 shrink-0 place-items-center rounded-full transition-[scale,background-color] duration-150 active:scale-[0.96] disabled:cursor-default ${
-            canDiscard
-              ? "bg-turn text-ink-black"
-              : "bg-felt-950/60 text-white/35 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]"
-          }`}
-        >
-          <TrashIcon />
-        </button>
-      )}
     </div>
   );
 }

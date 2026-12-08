@@ -115,7 +115,6 @@ export const t = {
     takePileButton: (n: number) => `Pegar o lixo, ${n} cartas`,
     takeLabel: "Pegar",
     holdToDiscard: "Segure aqui pra descartar",
-    discardSelected: "Descartar a carta escolhida",
     releaseToDiscard: "Solte pra descartar",
     discardButton: (card: string) => `Descartar ${card} no lixo`,
     waitingFor: (name: string) => `Vez de ${name}`,

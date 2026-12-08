@@ -113,9 +113,9 @@ function cardIdAt(x: number, y: number): CardId | null {
 }
 
 /** A quick sideways move this far (px) before the drag hold kicks in is a selecting swipe. */
-const SWIPE_START = 12;
+const SWIPE_START = 16;
 /** A swipe must start moving within this time; after it, the press is a hold (drag). */
-const SWIPE_WINDOW_MS = 200;
+const SWIPE_WINDOW_MS = 170;
 /** Ignore the click that ends a swipe, so the last card isn't toggled back. */
 let swipeJustEnded = false;
 
@@ -232,6 +232,10 @@ function SortableCard({
         // dnd-kit's own transition plus a quick lift when the card is selected.
         transition: [transition, `translate 160ms ${EASE_OUT}`].filter(Boolean).join(", "),
         touchAction: "none",
+        // iOS: a long press would start a text selection or the callout menu and cancel the drag.
+        WebkitTouchCallout: "none",
+        WebkitUserSelect: "none",
+        userSelect: "none",
         marginLeft: first ? undefined : FIT_OVERLAP,
       }}
       className={`relative rounded-[8px] ${

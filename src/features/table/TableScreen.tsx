@@ -260,8 +260,6 @@ export function TableScreen({
             laidPoints={c.opening?.laid ?? c.pileOpeningPoints}
             onSelectGroup={c.selectCards}
             onOrganize={hand.organize}
-            onDiscard={c.isMyTurn && view.turn.phase === "play" && !c.taking ? c.discardSelected : undefined}
-            canDiscard={c.can.discard}
             discardDropEnabled={canDrop && view.turn.phase === "play" && !c.taking}
             discardArmed={discardArmed}
             onMenu={onMenu}
@@ -291,7 +289,7 @@ function DraggedCards({ cards, overDiscard = false }: { cards: Card[]; overDisca
     // Over the discard target the card shrinks and tips toward it, as if dropping into the bin.
     <div
       className={`relative drop-shadow-[0_12px_18px_rgb(0_0_0/0.45)] transition-[scale,rotate,opacity] duration-200 ease-out [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] ${
-        overDiscard ? "scale-[0.62] rotate-[14deg] opacity-90" : "rotate-[-4deg]"
+        overDiscard ? "scale-[0.62] rotate-[14deg] opacity-90" : "card-pickup rotate-[-4deg]"
       }`}
     >
       <PlayingCard card={first} size="hand" selected />
