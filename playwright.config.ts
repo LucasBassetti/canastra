@@ -11,9 +11,19 @@ export default defineConfig({
   use: { baseURL },
   webServer: process.env.BASE_URL
     ? undefined
-    : {
-        command: `pnpm dev --port ${PORT} --strictPort`,
-        url: `http://localhost:${PORT}`,
-        reuseExistingServer: true,
-      },
+    : [
+        // Local Convex backend (CONVEX_DEPLOYMENT=local:… in .env.local): tests never touch the
+        // cloud deployments, whose free plan limits database reads and writes.
+        {
+          command: "npx convex dev --tail-logs disable",
+          url: "http://127.0.0.1:3212/version",
+          reuseExistingServer: true,
+          timeout: 120_000,
+        },
+        {
+          command: `pnpm dev --port ${PORT} --strictPort`,
+          url: `http://localhost:${PORT}`,
+          reuseExistingServer: true,
+        },
+      ],
 });

@@ -28,18 +28,26 @@ The server keeps the full game state and only ever returns `projectView(state, s
 
 ```bash
 pnpm install
-pnpm dev:backend   # Convex dev deployment (writes .env.local)
+pnpm dev:backend   # local Convex backend on 127.0.0.1:3212 (CONVEX_DEPLOYMENT=local:… in .env.local)
 pnpm dev           # Vite on http://localhost:5173 (add --host to open it on a phone)
 ```
 
 | Script | What it does |
 |---|---|
 | `pnpm test` | Engine, bot, UI helpers and backend tests |
-| `pnpm e2e` | Creates a table with bots and plays a turn at 390px and 360px (uses the dev deployment; `BASE_URL=https://… pnpm e2e` targets a deployed site) |
+| `pnpm e2e` | Plays through the table, lobby and gestures (starts the local backend and Vite; `BASE_URL=https://… pnpm e2e` targets a deployed site) |
 | `pnpm sim [games]` | Bot tournaments: bot vs baseline and bot vs bot |
 | `pnpm lint` / `pnpm format` | Biome |
 | `pnpm typecheck` | TypeScript |
 | `pnpm icons` | Regenerates PWA icons from `public/icon.svg` |
+
+## Free plan budget
+
+Convex's free plan limits database reads and writes per month (1 GB). To stay well under it:
+
+- Games are stored compactly (`engine/codec.ts`: cards as ids) with only the last events of the round; the full log lives in `gameEvents`, one small row per event, read only by bots (`convex/gameStore.ts`).
+- Bots play a whole turn in one write; heartbeats skip the game unless a player comes back; drafts have their own small table.
+- Development and e2e run against a local backend, so they don't count. `node scripts/convex-local.mjs run <fn>` runs a function on it (plain `npx convex run` asks the cloud API about the local deployment and can fail).
 
 ## Deploy
 

@@ -10,6 +10,7 @@
 
 import type * as admin from "../admin.js";
 import type * as devTools from "../devTools.js";
+import type * as gameStore from "../gameStore.js";
 import type * as games from "../games.js";
 import type * as lib from "../lib.js";
 import type * as players from "../players.js";
@@ -25,6 +26,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   devTools: typeof devTools;
+  gameStore: typeof gameStore;
   games: typeof games;
   lib: typeof lib;
   players: typeof players;

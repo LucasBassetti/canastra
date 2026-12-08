@@ -31,7 +31,7 @@ test("the partner sees melds while they are being laid down", async ({ browser }
   const gameId = host.url().split("/jogo/")[1];
 
   // Known crowded hand, host to play.
-  execSync(`npx convex run devTools:crowdTable '{"gameId":"${gameId}","seat":0}'`);
+  execSync(`node scripts/convex-local.mjs run devTools:crowdTable '{"gameId":"${gameId}","seat":0}'`);
   await host.getByRole("button", { name: /Comprar do monte/ }).click();
   await expect(host.getByText("Comprou")).toBeVisible();
   await host

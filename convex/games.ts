@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { chooseAction } from "../bot/index";
+import { encodeView } from "../engine/codec";
 import { applyAction } from "../engine/game";
 import { resolvePlays } from "../engine/plays";
 import { type Action, type GameState, type Play, type Seat, teamOf } from "../engine/types";
@@ -7,6 +8,7 @@ import { projectView } from "../engine/view";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, query } from "./_generated/server";
+import { readState, saveState, withFullLog } from "./gameStore";
 import { isOnline, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
 import { actionValidator, playValidator } from "./validators";
 
@@ -23,12 +25,12 @@ async function loadGame(ctx: MutationCtx, gameId: Id<"games">) {
   const game = await ctx.db.get(gameId);
   if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
   const room = (await ctx.db.get(game.roomId)) as Doc<"rooms">;
-  return { game, room, state: game.state as GameState };
+  return { game, room, state: readState(game) };
 }
 
 /** Decides who acts next and schedules bots, absence checks or the next round. */
 export async function scheduleNextStep(ctx: MutationCtx, game: Doc<"games">, room: Doc<"rooms">) {
-  const state = game.state as GameState;
+  const state = readState(game);
   const version = game.version;
 
   if (state.status === "gameOver") {
@@ -63,21 +65,22 @@ async function commit(
   room: Doc<"rooms">,
   seat: number,
   action: Action,
-  byBot: boolean,
   takeover = game.takeover,
 ) {
-  const result = applyAction(game.state as GameState, seat as Seat, action);
+  const prev = readState(game);
+  const result = applyAction(prev, seat as Seat, action);
   if (!result.ok) throw new ConvexError({ ...result.error });
   const version = result.state.version;
-  await ctx.db.patch(game._id, { state: result.state, version, takeover });
+  await saveState(ctx, game._id, prev, result.state, { takeover });
   await clearDraft(ctx, game._id);
-  await ctx.db.insert("gameActions", { gameId: game._id, version, seat, action, byBot });
   await scheduleNextStep(ctx, { ...game, state: result.state, version, takeover }, room);
 }
 
 export const view = query({
-  args: { token: v.string(), gameId: v.id("games") },
-  handler: async (ctx, { token, gameId }) => {
+  // `compact`: the device can decode the compact view. Older app versions (still open on some
+  // phones after a deploy) don't send it and keep getting the full one.
+  args: { token: v.string(), gameId: v.id("games"), compact: v.optional(v.boolean()) },
+  handler: async (ctx, { token, gameId, compact }) => {
     const player = await requirePlayer(ctx, token);
     const game = await ctx.db.get(gameId);
     if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
@@ -88,8 +91,8 @@ export const view = query({
     const seats = await Promise.all(
       room.seats.map(async (slot, i) => {
         if (slot.kind !== "human") return { name: null, isBot: true, takenOver: false };
-        const p = await ctx.db.get(slot.playerId);
-        return { name: p?.name ?? "?", isBot: false, takenOver: game.takeover[i] ?? false };
+        const name = slot.name ?? (await ctx.db.get(slot.playerId))?.name ?? "?";
+        return { name, isBot: false, takenOver: game.takeover[i] ?? false };
       }),
     );
     return {
@@ -97,14 +100,17 @@ export const view = query({
       /** The room's current game: differs from this one once someone started a rematch. */
       currentGameId: room.gameId ?? gameId,
       seats,
-      view: projectView(game.state as GameState, seat as Seat),
+      // Compact on the wire (cards as 2-character codes); the device decodes it.
+      view: compact
+        ? encodeView(projectView(readState(game), seat as Seat))
+        : projectView(readState(game), seat as Seat),
     };
   },
 });
 
 /** What the table sees of the current player's unsent melds, or null. */
 function draftPreview(game: Doc<"games">, draft: { seat: number; version: number; plays: Play[] }) {
-  const state = game.state as GameState;
+  const state = readState(game);
   if (draft.version !== game.version || state.status !== "playing") return null;
   const seat = draft.seat as Seat;
   const team = teamOf(seat);
@@ -213,15 +219,7 @@ export const act = mutation({
     if (game.version !== expectedVersion) throw new ConvexError({ code: "STALE_VERSION" });
     await touchPresence(ctx, player._id);
     const takeover = game.takeover.map((t, i) => (i === seat ? false : t));
-    await commit(
-      ctx,
-      game,
-      room,
-      seat,
-      compatibleAction(game.state as GameState, action as Action),
-      false,
-      takeover,
-    );
+    await commit(ctx, game, room, seat, compatibleAction(readState(game), action as Action), takeover);
   },
 });
 
@@ -232,9 +230,7 @@ export const heartbeat = mutation({
     const player = await requirePlayer(ctx, token);
     // A player who was already online can't have been taken over, and their table can't be
     // paused: skip reading the (large) game document, which most heartbeats did for nothing.
-    const wasOnline = await isOnline(ctx, player._id);
-    await touchPresence(ctx, player._id);
-    if (wasOnline) return;
+    if (await touchPresence(ctx, player._id)) return;
     const { game, room, state } = await loadGame(ctx, gameId);
     const seat = seatOfPlayer(room, player._id);
     if (seat === -1 || (!game.takeover[seat] && !game.paused)) return;
@@ -269,7 +265,9 @@ export const botTurn = internalMutation({
 
     // The whole turn in one write (draw, then lay down and discard): half the writes, and the
     // table's views reload once per bot turn instead of twice.
-    let current = state;
+    // Bots read the whole round's log (what each player picked up and discarded).
+    const full = await withFullLog(ctx, gameId, state);
+    let current = full;
     const actions: Action[] = [];
     for (let step = 0; step < 4; step++) {
       if (current.status !== "playing" || current.round.turnSeat !== seat) break;
@@ -291,7 +289,7 @@ export const botTurn = internalMutation({
       actions.push(action);
     }
     if (actions.length === 0) return;
-    await ctx.db.patch(game._id, { state: current, version: current.version });
+    await saveState(ctx, game._id, full, current);
     await clearDraft(ctx, game._id);
     for (const action of actions) {
       await ctx.db.insert("gameActions", {
@@ -339,6 +337,6 @@ export const autoNextRound = internalMutation({
     const humans = room.seats.flatMap((s) => (s.kind === "human" ? [s.playerId] : []));
     const anyoneHere = (await Promise.all(humans.map((id) => isOnline(ctx, id)))).some(Boolean);
     if (!anyoneHere) return; // wait for someone to come back and tap "next round"
-    await commit(ctx, game, room, 0, { type: "startNextRound" }, true);
+    await commit(ctx, game, room, 0, { type: "startNextRound" });
   },
 });

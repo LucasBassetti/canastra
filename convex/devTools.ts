@@ -5,6 +5,7 @@ import { arrangeMeld, type Meld } from "../engine/melds";
 import { cardsOf } from "../engine/testing";
 import { type GameState, type Seat, teamOf } from "../engine/types";
 import { internalMutation } from "./_generated/server";
+import { deleteRoundEvents, readState, saveState, storedState } from "./gameStore";
 
 // Convex exposes deployment env vars on process.env; its typecheck has no Node types.
 declare const process: { env: Record<string, string | undefined> };
@@ -21,7 +22,7 @@ export const crowdTable = internalMutation({
     if (process.env.ALLOW_DEV_TOOLS !== "true") throw new ConvexError({ code: "DEV_TOOLS_DISABLED" });
     const game = await ctx.db.get(gameId);
     if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
-    const state = game.state as GameState;
+    const state = readState(game);
     const me = seat as Seat;
     const used = new Set<string>();
     const take = (codes: string) => cardsOf(codes, used);
@@ -67,8 +68,9 @@ export const crowdTable = internalMutation({
       log: [],
     };
     const next: GameState = { ...state, status: "playing", round, version: state.version + 1 };
+    await deleteRoundEvents(ctx, gameId, next.round.number);
     await ctx.db.patch(gameId, {
-      state: next,
+      state: storedState(next),
       version: next.version,
       takeover: [false, false, false, false],
     });
@@ -86,10 +88,12 @@ export const emptyStock = internalMutation({
     if (process.env.ALLOW_DEV_TOOLS !== "true") throw new ConvexError({ code: "DEV_TOOLS_DISABLED" });
     const game = await ctx.db.get(gameId);
     if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
-    const state = game.state as GameState;
-    state.round.stock = [];
-    state.round.stockExhausted = true;
-    state.version++;
-    await ctx.db.patch(gameId, { state, version: state.version });
+    const state = readState(game);
+    const next = {
+      ...state,
+      version: state.version + 1,
+      round: { ...state.round, stock: [], stockExhausted: true },
+    };
+    await saveState(ctx, gameId, state, next);
   },
 });

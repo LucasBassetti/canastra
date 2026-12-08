@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { decodeView, type WireView } from "../../../engine/codec";
 import type { Action } from "../../../engine/types";
 import type { PlayerView } from "../../../engine/view";
 import { t } from "../../i18n/pt-BR";
@@ -25,9 +26,12 @@ import { useShareDraft } from "./useShareDraft";
 export function GameScreen() {
   const { gameId } = useParams();
   const id = gameId as Id<"games">;
-  const data = useQuery(api.games.view, { token: getToken(), gameId: id });
+  const data = useQuery(api.games.view, { token: getToken(), gameId: id, compact: true });
   const draft = useQuery(api.games.draft, { token: getToken(), gameId: id });
   const navigate = useNavigate();
+  // The server sends a compact view (cards as short codes); decode once per update.
+  const wireView = data?.view as WireView | undefined;
+  const view = useMemo(() => (wireView ? decodeView(wireView) : null), [wireView]);
   useHeartbeat(id);
   useWakeLock();
 
@@ -37,7 +41,7 @@ export function GameScreen() {
     if (nextGameId) navigate(`/jogo/${nextGameId}`, { replace: true });
   }, [nextGameId, navigate]);
 
-  if (data === undefined) {
+  if (data === undefined || view === null) {
     return (
       <Screen>
         <p role="status" className="m-auto text-[20px]">
@@ -49,7 +53,7 @@ export function GameScreen() {
   return (
     <GameTable
       gameId={id}
-      view={data.view as PlayerView}
+      view={view}
       seats={withBotNames(data.seats)}
       draft={(draft ?? null) as TableDraft | null}
     />

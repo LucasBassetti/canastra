@@ -3,7 +3,9 @@ import { v } from "convex/values";
 
 export const seatSlot = v.union(
   v.object({ kind: v.literal("empty") }),
-  v.object({ kind: v.literal("human"), playerId: v.id("players") }),
+  // `name` is copied in when the player sits, so the game view doesn't read four player documents
+  // on every update.
+  v.object({ kind: v.literal("human"), playerId: v.id("players"), name: v.optional(v.string()) }),
   v.object({ kind: v.literal("bot") }),
 );
 
@@ -43,6 +45,14 @@ export default defineSchema({
     action: v.any(),
     byBot: v.boolean(),
   }).index("by_game", ["gameId", "version"]),
+
+  /** Every event of a game, one small row each; the game document keeps only the latest ones. */
+  gameEvents: defineTable({
+    gameId: v.id("games"),
+    round: v.number(),
+    seq: v.number(),
+    event: v.any(),
+  }).index("by_game_round", ["gameId", "round", "seq"]),
 
   /** Melds the player on turn is laying down, shown live to the table. One per game at most. */
   drafts: defineTable({

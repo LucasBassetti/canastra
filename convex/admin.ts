@@ -14,7 +14,15 @@ export const wipeGameData = internalMutation({
   args: {},
   handler: async (ctx) => {
     let budget = BATCH;
-    const counts = { scheduled: 0, gameActions: 0, games: 0, rooms: 0, presence: 0 };
+    const counts = {
+      scheduled: 0,
+      gameEvents: 0,
+      gameActions: 0,
+      drafts: 0,
+      games: 0,
+      rooms: 0,
+      presence: 0,
+    };
 
     // Pending jobs are the newest ones; the table also keeps a long history of finished jobs.
     const recent = await ctx.db.system.query("_scheduled_functions").order("desc").take(SCHEDULED_SCAN);
@@ -25,7 +33,7 @@ export const wipeGameData = internalMutation({
     }
     budget -= counts.scheduled;
 
-    for (const table of ["gameActions", "games", "rooms", "presence"] as const) {
+    for (const table of ["gameEvents", "gameActions", "drafts", "games", "rooms", "presence"] as const) {
       if (budget <= 0) break;
       const docs = await ctx.db.query(table).take(budget);
       for (const doc of docs) await ctx.db.delete(doc._id);
@@ -34,6 +42,8 @@ export const wipeGameData = internalMutation({
     }
 
     const left =
+      (await ctx.db.query("gameEvents").first()) ??
+      (await ctx.db.query("drafts").first()) ??
       (await ctx.db.query("gameActions").first()) ??
       (await ctx.db.query("games").first()) ??
       (await ctx.db.query("rooms").first()) ??

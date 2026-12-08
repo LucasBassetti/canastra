@@ -2,7 +2,10 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeView } from "../engine/codec";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { LOG_TAIL } from "./gameStore";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -19,6 +22,12 @@ async function setupRoomWithBots() {
   await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
   const gameId = await t.mutation(api.rooms.start, { token: TOKEN, code });
   return { t, code, gameId };
+}
+
+/** The games.view query, with the compact wire view decoded back to the full PlayerView. */
+async function viewOf(t: ReturnType<typeof convexTest>, args: { token: string; gameId: Id<"games"> }) {
+  const data = await t.query(api.games.view, { ...args, compact: true });
+  return { ...data, view: decodeView(data.view) };
 }
 
 /** Runs scheduled bot turns until it's the human's turn (or nothing is pending). */
@@ -59,7 +68,7 @@ describe("games", () => {
   it("bots play until it's the human's turn; the view hides other hands", async () => {
     const { t, gameId } = await setupRoomWithBots();
     await runBots(t);
-    const { view, seats } = await t.query(api.games.view, { token: TOKEN, gameId });
+    const { view, seats } = await viewOf(t, { token: TOKEN, gameId });
     expect(view.seat).toBe(0);
     expect(view.turn.seat).toBe(0);
     expect(view.turn.phase).toBe("draw");
@@ -71,7 +80,7 @@ describe("games", () => {
   it("applies human actions and rejects stale versions and rule errors", async () => {
     const { t, gameId } = await setupRoomWithBots();
     await runBots(t);
-    const { view } = await t.query(api.games.view, { token: TOKEN, gameId });
+    const { view } = await viewOf(t, { token: TOKEN, gameId });
 
     await expect(
       t.mutation(api.games.act, {
@@ -88,7 +97,7 @@ describe("games", () => {
       expectedVersion: view.version,
       action: { type: "drawFromStock" },
     });
-    const after = (await t.query(api.games.view, { token: TOKEN, gameId })).view;
+    const after = (await viewOf(t, { token: TOKEN, gameId })).view;
     expect(after.hand).toHaveLength(view.hand.length + 1);
 
     await expect(
@@ -106,7 +115,7 @@ describe("games", () => {
       expectedVersion: after.version,
       action: { type: "commitTurn", plays: [], discard: after.hand[0]!.id },
     });
-    const next = (await t.query(api.games.view, { token: TOKEN, gameId })).view;
+    const next = (await viewOf(t, { token: TOKEN, gameId })).view;
     expect(next.turn.seat).toBe(1);
   });
 
@@ -117,13 +126,13 @@ describe("games", () => {
     vi.advanceTimersByTime(61_000);
     await t.finishInProgressScheduledFunctions();
     await runBots(t);
-    const { seats, view } = await t.query(api.games.view, { token: TOKEN, gameId });
+    const { seats, view } = await viewOf(t, { token: TOKEN, gameId });
     expect(seats[0]?.takenOver).toBe(true);
     expect(view.version).toBeGreaterThan(3);
 
     // Coming back hands the seat back.
     await t.mutation(api.games.heartbeat, { token: TOKEN, gameId });
-    const back = await t.query(api.games.view, { token: TOKEN, gameId });
+    const back = await viewOf(t, { token: TOKEN, gameId });
     expect(back.seats[0]?.takenOver).toBe(false);
   });
 });
@@ -136,7 +145,7 @@ describe("joining a game in progress", () => {
     const joined = await t.mutation(api.rooms.replaceBot, { token: TOKEN_2, code, seat: 1 });
     expect(joined).toBe(gameId);
     await runBots(t);
-    const { view, seats } = await t.query(api.games.view, { token: TOKEN_2, gameId });
+    const { view, seats } = await viewOf(t, { token: TOKEN_2, gameId });
     expect(view.seat).toBe(1);
     expect(view.hand).toHaveLength(15);
     expect(view.turn.seat).toBe(1);
@@ -164,14 +173,14 @@ describe("empty stock with an old app version", () => {
         state: { ...game.state, round: { ...state.round, stock: [], stockExhausted: true } },
       });
     });
-    const { view } = await t.query(api.games.view, { token: TOKEN, gameId });
+    const { view } = await viewOf(t, { token: TOKEN, gameId });
     await t.mutation(api.games.act, {
       token: TOKEN,
       gameId,
       expectedVersion: view.version,
       action: { type: "drawFromStock" },
     });
-    const after = await t.query(api.games.view, { token: TOKEN, gameId });
+    const after = await viewOf(t, { token: TOKEN, gameId });
     expect(after.view.status).toBe("roundOver");
   });
 });
@@ -187,13 +196,38 @@ describe("playing again", () => {
 
     const next = await t.mutation(api.rooms.rematch, { token: TOKEN, gameId });
     expect(next).not.toBe(gameId);
-    const old = await t.query(api.games.view, { token: TOKEN, gameId });
+    const old = await viewOf(t, { token: TOKEN, gameId });
     expect(old.currentGameId).toBe(next);
-    const fresh = await t.query(api.games.view, { token: TOKEN, gameId: next });
+    const fresh = await viewOf(t, { token: TOKEN, gameId: next });
     expect(fresh.view.status).toBe("playing");
     expect(fresh.view.scores).toEqual({ A: 0, B: 0 });
     // Pressing it again (or a second player pressing it) follows instead of starting another.
     expect(await t.mutation(api.rooms.rematch, { token: TOKEN, gameId })).toBe(next);
+  });
+});
+
+describe("storage", () => {
+  it("keeps the game document compact and every event in its own row", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const { doc, events } = await t.run(async (ctx) => ({
+      doc: (await ctx.db.get(gameId))!,
+      events: await ctx.db
+        .query("gameEvents")
+        .withIndex("by_game_round", (q) => q.eq("gameId", gameId).eq("round", 1))
+        .collect(),
+    }));
+    const stored = doc.state as { codec?: number; round: { hands: string[]; log: string[] } };
+    expect(stored.codec).toBe(3);
+    // Each hand is one string of 2-character card codes.
+    expect(typeof stored.round.hands[0]).toBe("string");
+    expect(stored.round.log.length).toBeLessThanOrEqual(LOG_TAIL);
+    expect(events.length).toBeGreaterThanOrEqual(stored.round.log.length);
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
+    // The table still sees full cards and the latest events.
+    const { view } = await viewOf(t, { token: TOKEN, gameId });
+    expect(view.hand[0]?.rank).toBeDefined();
+    expect(view.log.at(-1)?.seq).toBe(events.length);
   });
 });
 
@@ -206,15 +240,15 @@ describe("abandoned tables", () => {
     vi.advanceTimersByTime(61_000);
     await t.finishInProgressScheduledFunctions();
     await runBots(t);
-    const paused = await t.query(api.games.view, { token: TOKEN, gameId });
+    const paused = await viewOf(t, { token: TOKEN, gameId });
     await runBots(t);
     await runBots(t);
-    const still = await t.query(api.games.view, { token: TOKEN, gameId });
+    const still = await viewOf(t, { token: TOKEN, gameId });
     expect(still.view.version).toBe(paused.view.version);
 
     // The player comes back: the seat is theirs again and the turn is waiting for them.
     await t.mutation(api.games.heartbeat, { token: TOKEN, gameId });
-    const back = await t.query(api.games.view, { token: TOKEN, gameId });
+    const back = await viewOf(t, { token: TOKEN, gameId });
     expect(back.seats[0]?.takenOver).toBe(false);
     expect(back.view.turn.seat).toBe(0);
   });
@@ -330,5 +364,16 @@ describe("live drafts", () => {
       },
     });
     expect(await t.query(api.games.draft, { token: TOKEN, gameId })).toBeNull();
+  });
+});
+
+describe("view compatibility", () => {
+  it("sends the full view to app versions that don't ask for the compact one", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const full = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(Array.isArray(full.view.hand)).toBe(true);
+    const compact = await t.query(api.games.view, { token: TOKEN, gameId, compact: true });
+    expect(typeof compact.view.hand).toBe("string");
   });
 });

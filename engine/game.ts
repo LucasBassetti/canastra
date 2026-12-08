@@ -73,7 +73,8 @@ export function createGame(seed: string): GameState {
 const fail = (error: RuleError): ActionResult => ({ ok: false, error });
 
 function log(round: RoundState, seat: Seat, body: EventBody) {
-  round.log.push({ seq: round.log.length + 1, seat, ...body } as GameEvent);
+  // Continues from the last event kept: the stored game keeps only the tail of the log.
+  round.log.push({ seq: (round.log.at(-1)?.seq ?? 0) + 1, seat, ...body } as GameEvent);
 }
 
 function logPlays(round: RoundState, seat: Seat, resolved: ResolvedPlay[]) {
