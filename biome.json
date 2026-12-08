@@ -8,6 +8,7 @@
       "!**/test-results",
       "!**/playwright-report",
       "!**/.context",
+      "!**/.convex",
       "!**/*.md"
     ]
   },

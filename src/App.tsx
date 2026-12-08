@@ -6,6 +6,7 @@ import { HomeScreen } from "./features/home/HomeScreen";
 import { InstallScreen } from "./features/install/InstallScreen";
 import { RoomScreen } from "./features/room/RoomScreen";
 import { t } from "./i18n/pt-BR";
+import { useEnsurePlayer } from "./lib/useEnsurePlayer";
 
 const TablePreview = import.meta.env.DEV ? lazy(() => import("./features/dev/TablePreview")) : null;
 
@@ -51,9 +52,16 @@ function OfflineBanner() {
   );
 }
 
+/** Re-registers a device whose saved name the server doesn't know (see useEnsurePlayer). */
+function EnsurePlayer() {
+  useEnsurePlayer();
+  return null;
+}
+
 export function App() {
   return (
     <>
+      <EnsurePlayer />
       <OfflineBanner />
       <RouterProvider router={router} />
     </>
