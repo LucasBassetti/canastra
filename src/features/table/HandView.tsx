@@ -7,7 +7,7 @@ import { t } from "../../i18n/pt-BR";
 import { EASE_OUT } from "../../lib/motion";
 import { PlayingCard } from "../../ui/PlayingCard";
 import type { HandGroup } from "./handGroups";
-import { DROP_HAND, STAGED_DRAG_PREFIX, useDropTarget } from "./TableDnd";
+import { cancelPendingDrag, DROP_HAND, STAGED_DRAG_PREFIX, useDropTarget } from "./TableDnd";
 import { useFlip } from "./useFlip";
 
 const SINGLE_ROW_MAX = 8;
@@ -67,7 +67,7 @@ export function HandView(props: HandViewProps) {
   // While a staged meld is being dragged, the hand is where it goes back.
   const returning = String(activeDrag?.id ?? "").startsWith(STAGED_DRAG_PREFIX);
   const handDrop = useDropTarget(DROP_HAND, returning);
-  const swipe = useSwipeSelect(props, dragging);
+  const swipe = useHoldToSelect(props);
 
   return (
     <section
@@ -112,27 +112,27 @@ function cardIdAt(x: number, y: number): CardId | null {
   return (el?.dataset.flipId as CardId | undefined) ?? null;
 }
 
-/** A quick sideways move this far (px) before the drag hold kicks in is a selecting swipe. */
-const SWIPE_START = 16;
-/** A swipe must start moving within this time; after it, the press is a hold (drag). */
-const SWIPE_WINDOW_MS = 170;
-/** Ignore the click that ends a swipe, so the last card isn't toggled back. */
-let swipeJustEnded = false;
+/** Holding still this long on a card starts selecting (moving earlier drags the card). */
+const LONG_PRESS_MS = 350;
+/** Moving this far before the long press means a drag (matches TableDnd's distance). */
+const DRAG_SLOP = 8;
+/** Ignore the click that ends a selecting press, so the last card isn't toggled back. */
+let selectJustEnded = false;
 
 /**
- * Swipe to select: press on a card and slide sideways over its neighbours; every card passed
- * gets selected (or deselected, when the swipe started on a selected card). Holding still
- * first starts a drag instead (TableDnd).
+ * Press and hold to select: holding still on a card for LONG_PRESS_MS selects it (or deselects
+ * it, if it was selected); keep the finger down and slide over its neighbours to do the same to
+ * them. Moving before that is a normal drag of the card (TableDnd).
  */
-function useSwipeSelect({ selectedIds, onSwipeSelect, disabled }: HandViewProps, dragging: boolean) {
+function useHoldToSelect({ selectedIds, onSwipeSelect, disabled }: HandViewProps) {
   const state = useRef<{
     x: number;
     y: number;
-    at: number;
     select: boolean;
     base: Set<CardId>;
     touched: Set<CardId>;
     active: boolean;
+    timer: ReturnType<typeof setTimeout>;
   } | null>(null);
 
   const apply = () => {
@@ -146,51 +146,57 @@ function useSwipeSelect({ selectedIds, onSwipeSelect, disabled }: HandViewProps,
     onSwipeSelect([...next]);
   };
 
+  const stop = () => {
+    if (state.current) clearTimeout(state.current.timer);
+    state.current = null;
+  };
+
   return {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      stop();
       if (disabled || !onSwipeSelect) return;
       const id = cardIdAt(e.clientX, e.clientY);
       if (!id) return;
+      const timer = setTimeout(() => {
+        const s = state.current;
+        if (!s) return;
+        s.active = true;
+        cancelPendingDrag(); // this press selects; it won't become a drag
+        navigator.vibrate?.(10);
+        apply();
+      }, LONG_PRESS_MS);
       state.current = {
         x: e.clientX,
         y: e.clientY,
-        at: e.timeStamp,
         select: !selectedIds.has(id),
         base: new Set(selectedIds),
         touched: new Set([id]),
         active: false,
+        timer,
       };
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       const s = state.current;
       if (!s) return;
-      // A held card became a drag (TableDnd): no selecting along the way.
-      if (dragging && !s.active) {
-        state.current = null;
+      if (!s.active) {
+        // Moved before the long press: it's a drag, not a selection.
+        if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > DRAG_SLOP) stop();
         return;
       }
-      if (!s.active) {
-        // Moving only after holding still is a drag, not a swipe.
-        if (e.timeStamp - s.at > SWIPE_WINDOW_MS) {
-          state.current = null;
-          return;
-        }
-        const dx = Math.abs(e.clientX - s.x);
-        if (dx < SWIPE_START || dx < Math.abs(e.clientY - s.y)) return;
-        s.active = true;
-      }
       const id = cardIdAt(e.clientX, e.clientY);
-      if (id && !s.touched.has(id)) s.touched.add(id);
-      apply();
+      if (id && !s.touched.has(id)) {
+        s.touched.add(id);
+        apply();
+      }
     },
     onPointerUp: () => {
       if (state.current?.active) {
-        swipeJustEnded = true;
+        selectJustEnded = true;
         setTimeout(() => {
-          swipeJustEnded = false;
+          selectJustEnded = false;
         }, 0);
       }
-      state.current = null;
+      stop();
     },
   };
 }
@@ -225,7 +231,7 @@ function SortableCard({
       aria-label={`${t.cardName(card.rank, card.suit)}${badge ? `, ${badge}` : ""}`}
       // Stays enabled off-turn so the hand can be rearranged while others play.
       onClick={() => {
-        if (!disabled && !swipeJustEnded) onToggle(card.id);
+        if (!disabled && !selectJustEnded) onToggle(card.id);
       }}
       style={{
         transform: CSS.Translate.toString(transform),

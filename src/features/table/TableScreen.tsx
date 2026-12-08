@@ -141,6 +141,19 @@ export function TableScreen({
     detail = t.status.tookPile;
   }
 
+  const theirMelds =
+    draft?.team === otherTeam(view.team)
+      ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
+      : toMeldModels(view.melds[otherTeam(view.team)]);
+  const ourMelds =
+    draft?.team === view.team
+      ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
+      : toMeldModels(c.ourMelds, c.stagedMeldIds);
+  // Only the side with fewer cards on the table gets a guaranteed readable size: reserving room
+  // for both pushed the hand off the bottom of the screen when both sides were crowded.
+  const cardsOn = (melds: MeldViewModel[]) => melds.reduce((n, m) => n + m.cards.length, 0);
+  const usKeepsReadable = cardsOn(ourMelds) <= cardsOn(theirMelds);
+
   return (
     <TableDnd
       dragGroup={dragGroup}
@@ -190,11 +203,8 @@ export function TableScreen({
           side="them"
           score={view.scores[otherTeam(view.team)]}
           members={them}
-          melds={
-            draft?.team === otherTeam(view.team)
-              ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
-              : toMeldModels(view.melds[otherTeam(view.team)])
-          }
+          melds={theirMelds}
+          keepReadable={!usKeepsReadable}
         />
 
         <CenterStrip
@@ -238,11 +248,8 @@ export function TableScreen({
           side="us"
           score={view.scores[view.team]}
           members={us}
-          melds={
-            draft?.team === view.team
-              ? toMeldModels(draft.melds, new Set(draft.newMeldIds))
-              : toMeldModels(c.ourMelds, c.stagedMeldIds)
-          }
+          melds={ourMelds}
+          keepReadable={usKeepsReadable}
           // Taps add selected cards, or take back a meld staged this turn.
           onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
           fittingMeldIds={c.can.extend ? c.fittingMeldIds : null}
@@ -260,6 +267,8 @@ export function TableScreen({
             laidPoints={c.opening?.laid ?? c.pileOpeningPoints}
             onSelectGroup={c.selectCards}
             onOrganize={hand.organize}
+            onDiscard={c.discardSelected}
+            canDiscard={c.can.discard}
             discardDropEnabled={canDrop && view.turn.phase === "play" && !c.taking}
             discardArmed={discardArmed}
             onMenu={onMenu}

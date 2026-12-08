@@ -13,6 +13,9 @@ type HandGroupsBarProps = {
   laidPoints?: number | null;
   onSelectGroup: (ids: CardId[]) => void;
   onOrganize: () => void;
+  /** One card selected and it can go to the pile now: the sort button turns into a trash button. */
+  onDiscard?: () => void;
+  canDiscard?: boolean;
   /** While a single discardable card is held, the sort button turns into a discard target. */
   discardDropEnabled?: boolean;
   /** Set once the held card has rested on the target long enough to count. */
@@ -28,6 +31,8 @@ export function HandGroupsBar({
   laidPoints = null,
   onSelectGroup,
   onOrganize,
+  onDiscard,
+  canDiscard = false,
   discardDropEnabled = false,
   discardArmed,
   onMenu,
@@ -47,6 +52,22 @@ export function HandGroupsBar({
       <SortIcon />
     </button>
   );
+  // With one card selected, the same spot is a trash button: tap the card, then tap here.
+  const idleButton =
+    canDiscard && onDiscard ? (
+      <button
+        type="button"
+        onClick={onDiscard}
+        aria-label={t.table.discardSelected}
+        title={t.table.discardSelected}
+        className="discard-appear grid size-10 shrink-0 place-items-center rounded-full bg-turn text-ink-black shadow-[0_0_0_3px_rgb(250_204_21/0.3)] transition-[scale] duration-150 active:scale-[0.96]"
+      >
+        <TrashIcon />
+      </button>
+    ) : (
+      sortButton
+    );
+
   return (
     <div className="flex items-center gap-2 px-2 pt-1.5">
       <button
@@ -107,7 +128,7 @@ export function HandGroupsBar({
           </span>
         )}
       </div>
-      {discardDropEnabled ? <DiscardTarget armed={discardArmed}>{sortButton}</DiscardTarget> : sortButton}
+      {discardDropEnabled ? <DiscardTarget armed={discardArmed}>{idleButton}</DiscardTarget> : idleButton}
     </div>
   );
 }
