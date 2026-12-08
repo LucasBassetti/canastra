@@ -1,5 +1,6 @@
 import type { Card, Suit } from "../../engine/cards";
 import { isRed } from "../../engine/cards";
+import { CardBack } from "./CardBack";
 import { JokerArt } from "./JokerArt";
 
 // U+FE0E forces text presentation so iOS doesn't render the suits as emoji.
@@ -64,13 +65,9 @@ export function PlayingCard({
     return (
       <div
         aria-hidden="true"
-        className={`${s.box} ${className} relative shrink-0 border-2 border-card-face shadow-[0_1px_3px_rgb(0_0_0/0.45)]`}
-        style={{
-          background:
-            "repeating-linear-gradient(45deg, var(--color-back-a) 0 6px, var(--color-back-b) 6px 12px)",
-        }}
+        className={`${s.box} ${className} relative shrink-0 overflow-hidden bg-card-face shadow-[0_1px_3px_rgb(0_0_0/0.45)] ring-1 ring-black/10`}
       >
-        <div className="absolute inset-[4px] rounded-[3px] border border-card-face/40" />
+        <CardBack />
       </div>
     );
   }

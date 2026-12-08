@@ -26,7 +26,8 @@
   --color-back-b: #94283a;
 
   --color-ribbon-clean: #f5c542;
-  --color-ribbon-dirty: #e4e1d8;
+  /* Dark slate: reads on white cards, both as the SUJA ribbon and as the compact line. */
+  --color-ribbon-dirty: #4b5563;
 }
 
 @layer base {

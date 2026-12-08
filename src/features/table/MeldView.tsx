@@ -75,13 +75,13 @@ export function MeldView({
             aria-hidden="true"
             // On a white card the light "suja" gray vanished: the line uses a dark slate instead.
             className={`absolute inset-x-0 bottom-0 h-[6px] rounded-b-[6px] ${
-              meld.isDirty ? "bg-[#4b5563]" : "bg-ribbon-clean"
+              meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
             }`}
           />
         ) : (
           <span
-            className={`absolute inset-x-0 bottom-0 rounded-b-[6px] py-[1px] text-center text-[max(10px,calc(var(--meld-card-w)*0.3))] font-extrabold uppercase tracking-wide text-ink-black ${
-              meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
+            className={`absolute inset-x-0 bottom-0 rounded-b-[6px] py-[1px] text-center text-[max(10px,calc(var(--meld-card-w)*0.3))] font-extrabold uppercase tracking-wide ${
+              meld.isDirty ? "bg-ribbon-dirty text-white" : "bg-ribbon-clean text-ink-black"
             }`}
           >
             {kindLabel}
