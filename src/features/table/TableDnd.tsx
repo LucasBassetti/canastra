@@ -72,17 +72,14 @@ export function TableDnd(props: TableDndProps) {
   // Drags start after holding a card for a moment: a quick sideways move is a swipe that
   // selects cards (see HandView), and a tap stays a tap.
   const sensors = useSensors(
-    // A finger trembles while holding: allow 12px of drift before giving up on the pickup.
-    useSensor(PointerSensor, { activationConstraint: { delay: 180, tolerance: 12 } }),
+    // Press and move a little: the card is dragged right away. (Holding still first selects
+    // cards instead; see HandView.)
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
   );
   const [dragged, setDragged] = useState<CardId[] | null>(null);
 
   const [overId, setOverId] = useState<string | null>(null);
-  const onDragStart = ({ active }: DragStartEvent) => {
-    setDragged(props.dragGroup(String(active.id)));
-    // A light tap (Android) says "picked up, you can move it now".
-    navigator.vibrate?.(8);
-  };
+  const onDragStart = ({ active }: DragStartEvent) => setDragged(props.dragGroup(String(active.id)));
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const group = dragged ?? [String(active.id)];
@@ -119,6 +116,11 @@ export function TableDnd(props: TableDndProps) {
       <DragOverlay dropAnimation={null}>{dragged ? props.renderOverlay(dragged, overId) : null}</DragOverlay>
     </DndContext>
   );
+}
+
+/** Drops a drag that dnd-kit is about to start (or has started): its pointer sensor cancels on Esc. */
+export function cancelPendingDrag() {
+  document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }));
 }
 
 /**

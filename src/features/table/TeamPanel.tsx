@@ -21,6 +21,11 @@ type TeamPanelProps = {
   onNewMeld?: () => void;
   /** Melds (and the new-meld slot) accept cards dragged from the hand. */
   droppable?: boolean;
+  /**
+   * Keep cards readable (COMFORT_CARD wide) when room allows. Only one side gets it, the one
+   * with fewer cards on the table, so the two reservations never push the hand off screen.
+   */
+  keepReadable?: boolean;
 };
 
 /** Below this card width melds switch to compact cards (one suit, ribbon as a colored line). */
@@ -44,6 +49,7 @@ export function TeamPanel({
   fittingMeldIds = null,
   onNewMeld,
   droppable = false,
+  keepReadable = false,
 }: TeamPanelProps) {
   const slotDrop = useDropTarget(DROP_NEW_MELD, droppable && onNewMeld !== undefined);
   const styles = SIDE_STYLES[side];
@@ -112,7 +118,7 @@ export function TeamPanel({
         {
           flex: `${weight} 1 0px`,
           maxHeight: `${weight + 12}px`,
-          minHeight: comfort > 0 ? `min(${Math.round(comfort)}px, 26dvh)` : undefined,
+          minHeight: keepReadable && comfort > 0 ? `min(${Math.round(comfort)}px, 22dvh)` : undefined,
           "--meld-card-w": `${cardWidth}px`,
         } as CSSProperties
       }

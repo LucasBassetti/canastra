@@ -38,7 +38,6 @@ test("dragging a card rearranges the hand", async ({ browser }) => {
   const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + 10, from.y + 20);
   await page.mouse.down();
-  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(from.x + 30, from.y + 20, { steps: 5 });
   await page.mouse.move(to.x + to.width / 2, to.y + 20, { steps: 15 });
   await page.mouse.up();
@@ -83,6 +82,7 @@ test("staging a meld keeps the footer to one compact row", async ({ browser }) =
 
 for (const vp of [
   { name: "402x745", width: 402, height: 745 },
+  { name: "375x667", width: 375, height: 667 },
   { name: "360x640", width: 360, height: 640 },
 ]) {
   test(`crowded table keeps every meld and card on screen (${vp.name})`, async ({ browser }) => {
@@ -107,11 +107,12 @@ for (const vp of [
         expect(m.y + m.height).toBeLessThanOrEqual(box.y + box.height + 1);
       }
     }
-    // Every hand card is within the viewport width.
+    // Every hand card is fully on screen: within the width and above the bottom edge.
     for (const card of await page.getByRole("region", { name: "Sua mão" }).getByRole("button").all()) {
       const c = (await card.boundingBox())!;
       expect(c.x).toBeGreaterThanOrEqual(0);
       expect(c.x + c.width).toBeLessThanOrEqual(vp.width + 1);
+      expect(c.y + c.height).toBeLessThanOrEqual(vp.height + 1);
     }
     await page.screenshot({ path: `.context/screenshots/crowded-${vp.name}.png` });
   });
@@ -143,7 +144,6 @@ async function dragTo(
   const b = (await to.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + 20);
   await page.mouse.down();
-  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(a.x + a.width / 2, a.y - 10, { steps: 4 });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 20 });
   await page.mouse.up();
@@ -228,7 +228,6 @@ test("while dragging, only the melds the card fits light up", async ({ browser }
   const a = (await card.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + 20);
   await page.mouse.down();
-  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(a.x + a.width / 2, a.y - 60, { steps: 8 });
   await expect.poll(() => hearts.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.45");
   await expect(clubs).toHaveCSS("outline-style", "dashed");
@@ -298,14 +297,13 @@ test("a meld being laid down can be dragged back to the hand", async ({ browser 
   const hand = (await page.getByRole("region", { name: "Sua mão" }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 20, { steps: 4 });
   await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2, { steps: 20 });
   await page.mouse.up();
   await expect(staged).toHaveCount(before - 1);
 });
 
-test("swiping across cards selects them all", async ({ browser }) => {
+test("holding a card and sliding selects the cards passed", async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await page.goto("/dev/mesa");
   const cards = page.getByRole("region", { name: "Sua mão" }).getByRole("button");
@@ -313,6 +311,7 @@ test("swiping across cards selects them all", async ({ browser }) => {
   const b = (await cards.nth(3).boundingBox())!;
   await page.mouse.move(a.x + 10, a.y + 20);
   await page.mouse.down();
+  await page.waitForTimeout(500); // long press: selecting mode
   await page.mouse.move(b.x + 10, b.y + 20, { steps: 12 });
   await page.mouse.up();
   await expect(
@@ -353,4 +352,31 @@ test("the discard target (sort button spot) only discards after the card rests o
   await page.screenshot({ path: ".context/screenshots/discard-armed.png" });
   await page.mouse.up();
   await expect.poll(lastAction).toBe("commitTurn");
+});
+
+test("selecting one card turns the sort button into a trash button that discards it", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const cards = page.getByRole("region", { name: "Sua mão" }).getByRole("button");
+  const trash = page.getByRole("button", { name: "Descartar a carta escolhida" });
+  const sort = page.getByRole("button", { name: "Organizar" });
+  await expect(sort).toBeVisible();
+  await expect(trash).toHaveCount(0);
+  await cards.nth(0).click();
+  await expect(trash).toBeVisible();
+  await expect(sort).toHaveCount(0);
+  await page.screenshot({
+    path: ".context/screenshots/trash-on-select.png",
+    clip: { x: 0, y: 600, width: 390, height: 244 },
+  });
+  // Two cards selected: back to sorting.
+  await cards.nth(1).click();
+  await expect(sort).toBeVisible();
+  await cards.nth(1).click();
+  await trash.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { lastAction?: { type: string } }).lastAction?.type ?? null),
+    )
+    .toBe("commitTurn");
 });
