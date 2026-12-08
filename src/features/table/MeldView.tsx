@@ -73,8 +73,9 @@ export function MeldView({
         (compact ? (
           <span
             aria-hidden="true"
-            className={`absolute inset-x-0 bottom-0 h-[5px] rounded-b-[6px] ${
-              meld.isDirty ? "bg-ribbon-dirty" : "bg-ribbon-clean"
+            // On a white card the light "suja" gray vanished: the line uses a dark slate instead.
+            className={`absolute inset-x-0 bottom-0 h-[6px] rounded-b-[6px] ${
+              meld.isDirty ? "bg-[#4b5563]" : "bg-ribbon-clean"
             }`}
           />
         ) : (
