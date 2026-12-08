@@ -374,3 +374,22 @@
     scale: 1.1;
   }
 }
+
+/* A card just picked up from the hand: a quick lift says it can be moved now. */
+@keyframes card-pickup {
+  0% {
+    scale: 0.92;
+  }
+  55% {
+    scale: 1.12;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-pickup {
+    animation: card-pickup 220ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}

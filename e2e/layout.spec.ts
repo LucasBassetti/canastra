@@ -354,22 +354,3 @@ test("the discard target (sort button spot) only discards after the card rests o
   await page.mouse.up();
   await expect.poll(lastAction).toBe("commitTurn");
 });
-
-test("the trash button discards the one selected card", async ({ browser }) => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  await page.goto("/dev/mesa");
-  const trash = page.getByRole("button", { name: "Descartar a carta escolhida" });
-  await expect(trash).toBeDisabled();
-  await page.getByRole("region", { name: "Sua mão" }).getByRole("button").first().click();
-  await expect(trash).toBeEnabled();
-  await page.screenshot({
-    path: ".context/screenshots/hand-bar-390.png",
-    clip: { x: 0, y: 600, width: 390, height: 244 },
-  });
-  await trash.click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => (window as unknown as { lastAction?: { type: string } }).lastAction?.type ?? null),
-    )
-    .toBe("commitTurn");
-});

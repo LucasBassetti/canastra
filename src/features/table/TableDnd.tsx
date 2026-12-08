@@ -72,12 +72,17 @@ export function TableDnd(props: TableDndProps) {
   // Drags start after holding a card for a moment: a quick sideways move is a swipe that
   // selects cards (see HandView), and a tap stays a tap.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+    // A finger trembles while holding: allow 12px of drift before giving up on the pickup.
+    useSensor(PointerSensor, { activationConstraint: { delay: 180, tolerance: 12 } }),
   );
   const [dragged, setDragged] = useState<CardId[] | null>(null);
 
   const [overId, setOverId] = useState<string | null>(null);
-  const onDragStart = ({ active }: DragStartEvent) => setDragged(props.dragGroup(String(active.id)));
+  const onDragStart = ({ active }: DragStartEvent) => {
+    setDragged(props.dragGroup(String(active.id)));
+    // A light tap (Android) says "picked up, you can move it now".
+    navigator.vibrate?.(8);
+  };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const group = dragged ?? [String(active.id)];
