@@ -36,7 +36,9 @@ export default defineSchema({
      * playing an abandoned game forever. The next heartbeat from a seated player resumes it.
      */
     paused: v.optional(v.boolean()),
-  }),
+    /** When the game last changed (an action, or creation). The daily cleanup uses it. */
+    lastActionAt: v.optional(v.number()),
+  }).index("by_last_action", ["lastActionAt"]),
 
   gameActions: defineTable({
     gameId: v.id("games"),

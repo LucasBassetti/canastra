@@ -203,6 +203,7 @@ export const start = mutation({
       state: storedState(state),
       version: state.version,
       takeover: [false, false, false, false],
+      lastActionAt: Date.now(),
     });
     await ctx.db.patch(room._id, { status: "playing", gameId });
     const game = (await ctx.db.get(gameId)) as Doc<"games">;
@@ -235,6 +236,7 @@ export const rematch = mutation({
       state: storedState(state),
       version: state.version,
       takeover: [false, false, false, false],
+      lastActionAt: Date.now(),
     });
     const playing = { ...room, status: "playing" as const, gameId: newGameId };
     await ctx.db.patch(room._id, { status: "playing", gameId: newGameId });
