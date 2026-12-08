@@ -151,6 +151,19 @@ export const setDraft = mutation({
   },
 });
 
+/**
+ * Older app versions (still cached on some phones) have no "Encerrar rodada" button: with the
+ * stock empty they can only tap the stock. Treat that as ending the round, which is what those
+ * versions expected, instead of rejecting it and leaving the table stuck on their turn.
+ */
+export function compatibleAction(state: GameState, action: Action): Action {
+  const round = state.round;
+  if (action.type === "drawFromStock" && round.phase === "draw" && round.stock.length === 0) {
+    return { type: "endRound" };
+  }
+  return action;
+}
+
 export const act = mutation({
   args: {
     token: v.string(),
@@ -166,7 +179,15 @@ export const act = mutation({
     if (game.version !== expectedVersion) throw new ConvexError({ code: "STALE_VERSION" });
     await touchPresence(ctx, player._id);
     const takeover = game.takeover.map((t, i) => (i === seat ? false : t));
-    await commit(ctx, game, room, seat, action as Action, false, takeover);
+    await commit(
+      ctx,
+      game,
+      room,
+      seat,
+      compatibleAction(game.state as GameState, action as Action),
+      false,
+      takeover,
+    );
   },
 });
 
@@ -213,7 +234,11 @@ export const botTurn = internalMutation({
     if (!applyAction(state, seat as Seat, action).ok) {
       console.error("Bot chose an illegal action", { gameId, seat, action });
       action =
-        view.turn.phase === "draw" ? { type: "drawFromStock" } : safeDiscard(view.hand.map((c) => c.id));
+        view.turn.phase === "draw"
+          ? view.stockCount > 0
+            ? { type: "drawFromStock" }
+            : { type: "endRound" }
+          : safeDiscard(view.hand.map((c) => c.id));
     }
     await commit(ctx, game, room, seat, action, true);
   },

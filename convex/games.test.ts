@@ -151,6 +151,31 @@ describe("joining a game in progress", () => {
   });
 });
 
+describe("empty stock with an old app version", () => {
+  it("a draw from the empty stock ends the round instead of being rejected", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    // Our turn, draw phase, stock empty (an old client only knows how to tap the stock).
+    await t.run(async (ctx) => {
+      const game = (await ctx.db.get(gameId))!;
+      const state = game.state as { round: { stock: unknown[]; turnSeat: number; phase: string } };
+      expect(state.round.turnSeat).toBe(0);
+      await ctx.db.patch(gameId, {
+        state: { ...game.state, round: { ...state.round, stock: [], stockExhausted: true } },
+      });
+    });
+    const { view } = await t.query(api.games.view, { token: TOKEN, gameId });
+    await t.mutation(api.games.act, {
+      token: TOKEN,
+      gameId,
+      expectedVersion: view.version,
+      action: { type: "drawFromStock" },
+    });
+    const after = await t.query(api.games.view, { token: TOKEN, gameId });
+    expect(after.view.status).toBe("roundOver");
+  });
+});
+
 describe("playing again", () => {
   it("starts a new game at the same table after game over, and the old one points to it", async () => {
     const { t, gameId } = await setupRoomWithBots();
