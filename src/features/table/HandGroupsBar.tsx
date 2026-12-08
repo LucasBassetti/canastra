@@ -1,7 +1,10 @@
+import { useDndContext } from "@dnd-kit/core";
+import { type MutableRefObject, type ReactNode, useEffect, useState } from "react";
 import type { CardId } from "../../../engine/cards";
 import { t } from "../../i18n/pt-BR";
 import { GROUP_COLORS } from "./HandView";
 import type { HandGroup } from "./handGroups";
+import { DROP_DISCARD, useDropTarget } from "./TableDnd";
 
 type HandGroupsBarProps = {
   groups: HandGroup[];
@@ -11,6 +14,13 @@ type HandGroupsBarProps = {
   laidPoints?: number | null;
   onSelectGroup: (ids: CardId[]) => void;
   onOrganize: () => void;
+  /** Discards the one selected card; the button is shown only while it's our turn to play. */
+  onDiscard?: () => void;
+  canDiscard?: boolean;
+  /** While a single discardable card is held, the sort button turns into a discard target. */
+  discardDropEnabled?: boolean;
+  /** Set once the held card has rested on the target long enough to count. */
+  discardArmed?: MutableRefObject<boolean>;
   onMenu: () => void;
   canSelect: boolean;
 };
@@ -22,11 +32,29 @@ export function HandGroupsBar({
   laidPoints = null,
   onSelectGroup,
   onOrganize,
+  onDiscard,
+  canDiscard = false,
+  discardDropEnabled = false,
+  discardArmed,
   onMenu,
   canSelect,
 }: HandGroupsBarProps) {
   const total = laidPoints ?? groups.reduce((sum, g) => sum + g.points, 0);
   const reached = openingNeed !== null && total >= openingNeed;
+
+  const sortButton = (
+    <button
+      type="button"
+      onClick={onOrganize}
+      aria-label={t.table.organize}
+      title={t.table.organize}
+      className="grid size-10 shrink-0 place-items-center rounded-full bg-felt-950/60 text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)] transition-[scale] duration-150 active:scale-[0.96]"
+    >
+      <SortIcon />
+    </button>
+  );
+  // While cards are being dragged the sort spot is the discard target; hide the tap button.
+  const dragging = useDndContext().active !== null;
 
   return (
     <div className="flex items-center gap-2 px-2 pt-1.5">
@@ -88,27 +116,134 @@ export function HandGroupsBar({
           </span>
         )}
       </div>
-      <button
-        type="button"
-        onClick={onOrganize}
-        aria-label={t.table.organize}
-        title={t.table.organize}
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-felt-950/60 text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]"
-      >
-        <svg
-          aria-hidden="true"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      {discardDropEnabled ? <DiscardTarget armed={discardArmed}>{sortButton}</DiscardTarget> : sortButton}
+      {onDiscard && !dragging && (
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={!canDiscard}
+          aria-label={t.table.discardSelected}
+          title={t.table.discardSelected}
+          // Yellow when exactly one card is selected and it can go to the pile now.
+          className={`grid size-10 shrink-0 place-items-center rounded-full transition-[scale,background-color] duration-150 active:scale-[0.96] disabled:cursor-default ${
+            canDiscard
+              ? "bg-turn text-ink-black"
+              : "bg-felt-950/60 text-white/35 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]"
+          }`}
         >
-          <path d="M3 6h13M3 12h9M3 18h5M17 10l4 4-4 4M21 14H13" />
-        </svg>
-      </button>
+          <TrashIcon />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Three cards rising left to right, with an arrow under them: "put in order". */
+function SortIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    >
+      <rect x="2.5" y="9" width="5" height="8" rx="1" />
+      <rect x="9.5" y="6" width="5" height="11" rx="1" />
+      <rect x="16.5" y="3" width="5" height="14" rx="1" />
+      <path d="M3 21h17m-3-2.5L20 21l-3 2.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** A trash can whose lid tips open when `open` (the held card is ready to drop in). */
+function TrashIcon({ open = false }: { open?: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      overflow="visible"
+    >
+      <g
+        className="transition-transform duration-200 ease-out [transform-box:fill-box]"
+        style={{ transformOrigin: "100% 100%", transform: open ? "rotate(28deg) translateY(-1px)" : "none" }}
+      >
+        <path d="M4 7h16M9 7V4h6v3" />
+      </g>
+      <path d="M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
+/** How long a held card must rest on the discard target before letting go discards it. */
+const ARM_MS = 250;
+
+/**
+ * The sort button's spot, which becomes the discard target while a card is held. It counts only
+ * after the card rests on it for ARM_MS: the circle fills up and turns yellow; letting go
+ * earlier puts the card back.
+ */
+function DiscardTarget({ armed, children }: { armed?: MutableRefObject<boolean>; children: ReactNode }) {
+  const drop = useDropTarget(DROP_DISCARD, true);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    if (!drop.isOver) {
+      setReady(false);
+      armed.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      setReady(true);
+      armed.current = true;
+      // A light tap on phones that support it (Android): the drop is armed.
+      navigator.vibrate?.(12);
+    }, ARM_MS);
+    return () => clearTimeout(timer);
+  }, [drop.isOver, armed]);
+
+  if (!drop.fits) return <>{children}</>;
+  return (
+    // The drop area keeps its full size from the start (dnd-kit measures it on mount); only the
+    // circle inside animates in.
+    <div ref={drop.setNodeRef} className="relative size-12 shrink-0">
+      {/* Three layers so each animation has its own element: grow in, then breathe or pop. */}
+      <span className="discard-appear block size-12">
+        <div
+          role="img"
+          aria-label={ready ? t.table.releaseToDiscard : t.table.holdToDiscard}
+          className={`relative grid size-12 place-items-center overflow-hidden rounded-full border-2 border-dashed bg-felt-950 transition-[border-color,color] duration-150 ${
+            ready
+              ? "discard-armed border-turn text-ink-black"
+              : drop.isOver
+                ? "border-turn text-turn"
+                : "discard-idle border-white/80 text-white"
+          }`}
+        >
+          {/* Fills from the bottom while the card rests here; full means letting go discards. */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 bg-turn"
+            style={{
+              height: drop.isOver ? "100%" : "0%",
+              transition: drop.isOver ? `height ${ARM_MS}ms linear` : "none",
+            }}
+          />
+          <span className="relative">
+            <TrashIcon open={ready} />
+          </span>
+        </div>
+      </span>
     </div>
   );
 }

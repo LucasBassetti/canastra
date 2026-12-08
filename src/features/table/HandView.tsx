@@ -1,7 +1,7 @@
 import { useDndContext } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type CSSProperties, useRef } from "react";
+import { type CSSProperties, type PointerEvent, useRef } from "react";
 import type { Card, CardId } from "../../../engine/cards";
 import { t } from "../../i18n/pt-BR";
 import { EASE_OUT } from "../../lib/motion";
@@ -37,6 +37,8 @@ type HandViewProps = {
   groups: HandGroup[];
   selectedIds: ReadonlySet<CardId>;
   onToggle: (id: CardId) => void;
+  /** Swiping across cards sets the selection to these ids. */
+  onSwipeSelect?: (ids: CardId[]) => void;
   /** Card borrowed from the discard pile while taking it. */
   pileCardId?: CardId | null;
   /** Card just drawn from the stock. */
@@ -65,6 +67,7 @@ export function HandView(props: HandViewProps) {
   // While a staged meld is being dragged, the hand is where it goes back.
   const returning = String(activeDrag?.id ?? "").startsWith(STAGED_DRAG_PREFIX);
   const handDrop = useDropTarget(DROP_HAND, returning);
+  const swipe = useSwipeSelect(props, dragging);
 
   return (
     <section
@@ -74,7 +77,11 @@ export function HandView(props: HandViewProps) {
       }}
       data-fly="hand"
       aria-label={t.table.yourHand}
-      className={`px-2 pt-4 [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] [--row-w:calc(min(100vw,520px)-40px)] rounded-2xl transition-[background-color] duration-150 ${returning ? (handDrop.isOver ? "bg-turn/25" : "bg-white/8") : ""}`}
+      onPointerDown={swipe.onPointerDown}
+      onPointerMove={swipe.onPointerMove}
+      onPointerUp={swipe.onPointerUp}
+      onPointerCancel={swipe.onPointerUp}
+      className={`relative px-2 pt-4 [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] [--row-w:calc(min(100vw,520px)-40px)] rounded-2xl transition-[background-color] duration-150 ${returning ? (handDrop.isOver ? "bg-turn/25" : "bg-white/8") : ""}`}
     >
       <SortableContext items={ids} strategy={rectSortingStrategy}>
         {rows.map((row, rowIndex) => (
@@ -97,6 +104,95 @@ export function HandView(props: HandViewProps) {
       </SortableContext>
     </section>
   );
+}
+
+/** Card id under a screen point, if it's a card in the hand. */
+function cardIdAt(x: number, y: number): CardId | null {
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-flip-id]");
+  return (el?.dataset.flipId as CardId | undefined) ?? null;
+}
+
+/** A quick sideways move this far (px) before the drag hold kicks in is a selecting swipe. */
+const SWIPE_START = 12;
+/** A swipe must start moving within this time; after it, the press is a hold (drag). */
+const SWIPE_WINDOW_MS = 200;
+/** Ignore the click that ends a swipe, so the last card isn't toggled back. */
+let swipeJustEnded = false;
+
+/**
+ * Swipe to select: press on a card and slide sideways over its neighbours; every card passed
+ * gets selected (or deselected, when the swipe started on a selected card). Holding still
+ * first starts a drag instead (TableDnd).
+ */
+function useSwipeSelect({ selectedIds, onSwipeSelect, disabled }: HandViewProps, dragging: boolean) {
+  const state = useRef<{
+    x: number;
+    y: number;
+    at: number;
+    select: boolean;
+    base: Set<CardId>;
+    touched: Set<CardId>;
+    active: boolean;
+  } | null>(null);
+
+  const apply = () => {
+    const s = state.current;
+    if (!s || !onSwipeSelect) return;
+    const next = new Set(s.base);
+    for (const id of s.touched) {
+      if (s.select) next.add(id);
+      else next.delete(id);
+    }
+    onSwipeSelect([...next]);
+  };
+
+  return {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (disabled || !onSwipeSelect) return;
+      const id = cardIdAt(e.clientX, e.clientY);
+      if (!id) return;
+      state.current = {
+        x: e.clientX,
+        y: e.clientY,
+        at: e.timeStamp,
+        select: !selectedIds.has(id),
+        base: new Set(selectedIds),
+        touched: new Set([id]),
+        active: false,
+      };
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const s = state.current;
+      if (!s) return;
+      // A held card became a drag (TableDnd): no selecting along the way.
+      if (dragging && !s.active) {
+        state.current = null;
+        return;
+      }
+      if (!s.active) {
+        // Moving only after holding still is a drag, not a swipe.
+        if (e.timeStamp - s.at > SWIPE_WINDOW_MS) {
+          state.current = null;
+          return;
+        }
+        const dx = Math.abs(e.clientX - s.x);
+        if (dx < SWIPE_START || dx < Math.abs(e.clientY - s.y)) return;
+        s.active = true;
+      }
+      const id = cardIdAt(e.clientX, e.clientY);
+      if (id && !s.touched.has(id)) s.touched.add(id);
+      apply();
+    },
+    onPointerUp: () => {
+      if (state.current?.active) {
+        swipeJustEnded = true;
+        setTimeout(() => {
+          swipeJustEnded = false;
+        }, 0);
+      }
+      state.current = null;
+    },
+  };
 }
 
 type SortableCardProps = HandViewProps & { card: Card; first: boolean; color: string | undefined };
@@ -129,7 +225,7 @@ function SortableCard({
       aria-label={`${t.cardName(card.rank, card.suit)}${badge ? `, ${badge}` : ""}`}
       // Stays enabled off-turn so the hand can be rearranged while others play.
       onClick={() => {
-        if (!disabled) onToggle(card.id);
+        if (!disabled && !swipeJustEnded) onToggle(card.id);
       }}
       style={{
         transform: CSS.Translate.toString(transform),

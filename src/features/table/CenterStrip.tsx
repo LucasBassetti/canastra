@@ -73,19 +73,32 @@ export function CenterStrip(props: CenterStripProps) {
           className={`relative rounded-[10px] ${stock.enabled ? `${TARGET_RING} ${props.pileFits ? "" : "draw-cue"}` : ""}`}
         >
           {stockCount === 0 ? (
-            // The stock ran out: an empty spot, like the pile before the first discard.
-            <span className="block h-[86px] w-[62px] rounded-[8px] border-2 border-dashed border-white/40" />
+            // The stock ran out: an empty spot. On our turn it's where we end the round.
+            <span
+              className={`flex h-[86px] w-[62px] flex-col items-center justify-center gap-1 rounded-[8px] border-2 border-dashed ${
+                stock.enabled ? "border-turn bg-turn/15 text-turn" : "border-white/40"
+              }`}
+            >
+              {stock.enabled && (
+                <>
+                  <EndRoundIcon />
+                  <span className="text-[12px] leading-none font-extrabold">{t.table.endLabelShort}</span>
+                </>
+              )}
+            </span>
           ) : (
             <CardStack count={stockCount} cardsPerLayer={5}>
               <PlayingCard card={null} size="pile" />
             </CardStack>
           )}
-          <span className="absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full border-2 border-felt-950 bg-white px-1.5 text-[16px] font-extrabold text-ink-black tabular-nums">
-            {stockCount}
-          </span>
+          {stockCount > 0 && (
+            <span className="absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full border-2 border-felt-950 bg-white px-1.5 text-[16px] font-extrabold text-ink-black tabular-nums">
+              {stockCount}
+            </span>
+          )}
         </span>
         <span className={stock.enabled ? `${LABEL_BASE} text-turn` : LABEL}>
-          {stock.enabled ? t.table.drawLabel : t.table.stock}
+          {stock.enabled ? (stockCount === 0 ? t.table.endLabel : t.table.drawLabel) : t.table.stock}
         </span>
       </button>
 
@@ -298,5 +311,25 @@ function CardStack({
         {children}
       </span>
     </span>
+  );
+}
+
+/** A flag on a pole: "this is the end of the round". */
+function EndRoundIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" fill="currentColor" fillOpacity="0.25" />
+    </svg>
   );
 }

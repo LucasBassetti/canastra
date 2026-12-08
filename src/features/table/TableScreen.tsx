@@ -13,6 +13,7 @@ import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
 import {
+  DROP_DISCARD,
   DROP_HAND,
   DROP_NEW_MELD,
   DROP_PILE,
@@ -69,6 +70,8 @@ export function TableScreen({
   const us = [((view.seat + 2) % 4) as Seat, view.seat].map(seatModel);
 
   const hand = useHandOrder(c.hand, view.roundNumber);
+  // Set by the discard target once a card has rested on it long enough (see HandGroupsBar).
+  const discardArmed = useRef(false);
   // Cards can be dropped on our melds while laying down (or building a take), and on the pile to discard.
   const canDrop = c.isMyTurn && !c.busy && (view.turn.phase === "play" || c.taking);
   const stagedMeldCards = (id: string) =>
@@ -104,7 +107,6 @@ export function TableScreen({
     if (c.can.undo) actions.push({ label: t.actions.undo, onPress: c.undo, icon: "undo" });
     if (c.can.redraw) actions.push({ label: t.actions.redraw, onPress: c.redraw, icon: "redraw" });
     if (c.can.goOut) actions.push({ label: t.actions.goOut, onPress: c.goOut, primary: true });
-    if (c.can.endRound) actions.push({ label: t.actions.endRound, onPress: c.endRound, primary: true });
   }
 
   let detail: ReactNode = null;
@@ -145,13 +147,15 @@ export function TableScreen({
       accepts={(targetId, ids) => {
         if (targetId === DROP_HAND) return true;
         if (!canDrop) return false;
-        if (targetId === DROP_PILE) return ids.length === 1 && view.turn.phase === "play" && !c.taking;
+        if (targetId === DROP_PILE || targetId === DROP_DISCARD)
+          return ids.length === 1 && view.turn.phase === "play" && !c.taking;
         if (targetId === DROP_NEW_MELD) return c.formsMeld(ids);
         const meldId = meldIdFromDropId(targetId);
         return meldId !== null && c.fitsMeld(meldId, ids);
       }}
-      renderOverlay={(ids) => (
+      renderOverlay={(ids, overId) => (
         <DraggedCards
+          overDiscard={overId === DROP_DISCARD}
           cards={[...hand.cards, ...c.ourMelds.flatMap((m) => m.slots.map((s) => s.card))].filter(
             (card, i, all) => ids.includes(card.id) && all.findIndex((x) => x.id === card.id) === i,
           )}
@@ -165,6 +169,9 @@ export function TableScreen({
         if (canDrop) c.addCardsToMeld(meldId, ids);
       }}
       onDropOnPile={(id) => c.discardCard(id)}
+      onDropOnDiscardBar={(id) => {
+        if (discardArmed.current) c.discardCard(id);
+      }}
       onDropOnNewMeld={(ids) => c.layDownCards(ids)}
       onReturnMeld={(meldId) => c.takeBackMeld(meldId)}
     >
@@ -205,7 +212,12 @@ export function TableScreen({
           errorCount={c.errorCount}
           statusKey={`${view.log.length}-${view.turn.seat}-${view.turn.phase}-${c.taking}-${c.selectedIds.size > 0}`}
           actions={actions}
-          stock={{ enabled: c.can.draw, onPress: c.draw, label: t.table.stockButton(view.stockCount) }}
+          stock={
+            c.can.endRound
+              ? // Stock empty on our turn: tapping it ends the round.
+                { enabled: true, onPress: c.endRound, label: t.actions.endRound }
+              : { enabled: c.can.draw, onPress: c.draw, label: t.table.stockButton(view.stockCount) }
+          }
           pile={
             c.can.discard && selectedCard
               ? {
@@ -239,7 +251,7 @@ export function TableScreen({
         />
 
         <div
-          className={`mx-1.5 rounded-2xl border-2 pb-1 ${c.isMyTurn ? "border-turn bg-turn/8" : "border-transparent"}`}
+          className={`relative mx-1.5 rounded-2xl border-2 pb-1 ${c.isMyTurn ? "border-turn bg-turn/8" : "border-transparent"}`}
         >
           <HandGroupsBar
             groups={groups}
@@ -248,6 +260,10 @@ export function TableScreen({
             laidPoints={c.opening?.laid ?? c.pileOpeningPoints}
             onSelectGroup={c.selectCards}
             onOrganize={hand.organize}
+            onDiscard={c.isMyTurn && view.turn.phase === "play" && !c.taking ? c.discardSelected : undefined}
+            canDiscard={c.can.discard}
+            discardDropEnabled={canDrop && view.turn.phase === "play" && !c.taking}
+            discardArmed={discardArmed}
             onMenu={onMenu}
             canSelect={c.isMyTurn}
           />
@@ -256,6 +272,7 @@ export function TableScreen({
             groups={groups}
             selectedIds={c.selectedIds}
             onToggle={c.toggleCard}
+            onSwipeSelect={c.selectCards}
             pileCardId={c.pileCardId}
             newCardId={c.drawnCardId}
             disabled={!c.isMyTurn}
@@ -267,11 +284,16 @@ export function TableScreen({
 }
 
 /** What follows the finger while dragging: the card, with a count when a group moves. */
-function DraggedCards({ cards }: { cards: Card[] }) {
+function DraggedCards({ cards, overDiscard = false }: { cards: Card[]; overDiscard?: boolean }) {
   const [first] = cards;
   if (!first) return null;
   return (
-    <div className="relative rotate-[-4deg] drop-shadow-[0_12px_18px_rgb(0_0_0/0.45)] [--hand-card-w:min(66px,calc((100vw-40px)/5.9))]">
+    // Over the discard target the card shrinks and tips toward it, as if dropping into the bin.
+    <div
+      className={`relative drop-shadow-[0_12px_18px_rgb(0_0_0/0.45)] transition-[scale,rotate,opacity] duration-200 ease-out [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] ${
+        overDiscard ? "scale-[0.62] rotate-[14deg] opacity-90" : "rotate-[-4deg]"
+      }`}
+    >
       <PlayingCard card={first} size="hand" selected />
       {cards.length > 1 && (
         <span className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full bg-turn text-[15px] font-extrabold text-ink-black">

@@ -21,6 +21,8 @@ export const DROP_PILE = "drop:pile";
 export const DROP_NEW_MELD = "drop:new";
 /** The hand, as a target for melds staged this turn being dragged back. */
 export const DROP_HAND = "drop:hand";
+/** Strip on the right edge of the hand that discards the dragged card. */
+export const DROP_DISCARD = "drop:discard";
 /** Drag ids of melds staged this turn (as opposed to hand cards). */
 export const STAGED_DRAG_PREFIX = "staged:";
 export const dropIdForMeld = (meldId: string) => `${MELD_PREFIX}${meldId}`;
@@ -48,12 +50,15 @@ type TableDndProps = {
   children: ReactNode;
   /** Cards that move together when `cardId` is dragged (the selection, if it's part of it). */
   dragGroup: (cardId: CardId) => CardId[];
-  renderOverlay: (cardIds: CardId[]) => ReactNode;
+  /** `overId`: the drop target under the finger right now (lets the dragged card react to it). */
+  renderOverlay: (cardIds: CardId[], overId: string | null) => ReactNode;
   /** Whether a drop target takes these cards; only those light up while dragging. */
   accepts: (targetId: string, cardIds: CardId[]) => boolean;
   onReorder: (activeId: CardId, overId: CardId) => void;
   onDropOnMeld: (meldId: string, cardIds: CardId[]) => void;
   onDropOnPile: (cardId: CardId) => void;
+  /** A card released on the discard bar above the hand (it decides whether it was armed). */
+  onDropOnDiscardBar: (cardId: CardId) => void;
   onDropOnNewMeld: (cardIds: CardId[]) => void;
   /** A meld staged this turn was dragged back onto the hand. */
   onReturnMeld: (meldId: string) => void;
@@ -64,15 +69,20 @@ const DragStateContext = createContext<DragState>({ dragged: null, accepts: () =
 
 /** Drag and drop for the whole table: reorder the hand, or drop cards on a meld, the pile or a new meld. */
 export function TableDnd(props: TableDndProps) {
-  // A short threshold keeps taps as taps (select) and longer moves as drags.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
+  // Drags start after holding a card for a moment: a quick sideways move is a swipe that
+  // selects cards (see HandView), and a tap stays a tap.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
   const [dragged, setDragged] = useState<CardId[] | null>(null);
 
+  const [overId, setOverId] = useState<string | null>(null);
   const onDragStart = ({ active }: DragStartEvent) => setDragged(props.dragGroup(String(active.id)));
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const group = dragged ?? [String(active.id)];
     setDragged(null);
+    setOverId(null);
     if (!over) return;
     const target = String(over.id);
     if (String(active.id).startsWith(STAGED_DRAG_PREFIX)) {
@@ -80,7 +90,9 @@ export function TableDnd(props: TableDndProps) {
       return;
     }
     if (target.startsWith(MELD_PREFIX)) props.onDropOnMeld(target.slice(MELD_PREFIX.length), group);
-    else if (target === DROP_PILE) {
+    else if (target === DROP_DISCARD) {
+      if (group.length === 1) props.onDropOnDiscardBar(group[0] as CardId);
+    } else if (target === DROP_PILE) {
       if (group.length === 1) props.onDropOnPile(group[0] as CardId);
     } else if (target === DROP_NEW_MELD) props.onDropOnNewMeld(group);
     else if (target !== String(active.id)) props.onReorder(String(active.id), target);
@@ -92,10 +104,14 @@ export function TableDnd(props: TableDndProps) {
       collisionDetection={collision}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      onDragCancel={() => setDragged(null)}
+      onDragOver={({ over }) => setOverId(over ? String(over.id) : null)}
+      onDragCancel={() => {
+        setDragged(null);
+        setOverId(null);
+      }}
     >
       <DragStateContext value={{ dragged, accepts: props.accepts }}>{props.children}</DragStateContext>
-      <DragOverlay dropAnimation={null}>{dragged ? props.renderOverlay(dragged) : null}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{dragged ? props.renderOverlay(dragged, overId) : null}</DragOverlay>
     </DndContext>
   );
 }

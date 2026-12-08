@@ -298,3 +298,79 @@
     animation: drawn-glow 1400ms ease-out 500ms infinite;
   }
 }
+
+/* ---------------------------------------------------------------- discard target (hand bar) */
+
+/* Grows out of the sort button's spot when a card is picked up. */
+@keyframes discard-appear {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  65% {
+    opacity: 1;
+    scale: 1.08;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+/* Waiting for a card: a soft ring breathes outward. */
+@keyframes discard-idle {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px rgb(255 255 255 / 0);
+  }
+}
+
+/* Armed: a small pop and a yellow ring bursting out once. */
+@keyframes discard-armed {
+  0% {
+    scale: 1;
+    box-shadow: 0 0 0 0 rgb(250 204 21 / 0.8);
+  }
+  40% {
+    scale: 1.18;
+  }
+  100% {
+    scale: 1.1;
+    box-shadow: 0 0 0 16px rgb(250 204 21 / 0);
+  }
+}
+
+/* The hint slides in from the target's side. */
+@keyframes discard-label {
+  from {
+    opacity: 0;
+    translate: 10px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .discard-appear {
+    animation: discard-appear 260ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .discard-idle {
+    animation: discard-idle 1300ms ease-out infinite;
+  }
+  .discard-armed {
+    animation: discard-armed 380ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .discard-label {
+    animation: discard-label 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discard-armed {
+    scale: 1.1;
+  }
+}

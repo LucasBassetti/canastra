@@ -42,7 +42,7 @@ for (const vp of [
     expect(overflow).toBe(0);
 
     await stock.click();
-    await expect(page.getByText("Selecione cartas pra baixar ou descartar")).toBeVisible();
+    await expect(page.getByText("Toque ou deslize nas cartas pra escolher")).toBeVisible();
     // The card just drawn is called out.
     await expect(page.getByText("Comprou", { exact: false }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /, nova$/ })).toHaveCount(1);
