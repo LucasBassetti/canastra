@@ -11,7 +11,7 @@ test("the partner sees melds while they are being laid down", async ({ browser }
   const hostCtx = await browser.newContext(phone);
   const host = await hostCtx.newPage();
   await host.goto("/");
-  await host.getByLabel("Como você se chama?").fill("Ana");
+  await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
   await host.getByRole("button", { name: "Criar mesa" }).click();
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
@@ -20,9 +20,9 @@ test("the partner sees melds while they are being laid down", async ({ browser }
   const partnerCtx = await browser.newContext(phone);
   const partner = await partnerCtx.newPage();
   await partner.goto(roomUrl);
-  await partner.getByLabel("Como você se chama?").fill("Beto");
+  await partner.getByLabel("Como você se chama?").fill("Teste Beto");
   await partner.getByRole("button", { name: "Continuar" }).click();
-  await partner.getByRole("button", { name: /Jogar com Ana/ }).click();
+  await partner.getByRole("button", { name: /Jogar com Teste Ana/ }).click();
 
   await host.getByRole("button", { name: "Completar com robôs" }).click();
   await host.getByRole("button", { name: "Começar partida" }).click();
@@ -40,11 +40,11 @@ test("the partner sees melds while they are being laid down", async ({ browser }
     .click();
   await host.getByRole("button", { name: /novo jogo/i }).click();
 
-  await expect(partner.getByText("Ana está baixando jogos…")).toBeVisible({ timeout: 10_000 });
+  await expect(partner.getByText("Teste Ana está baixando jogos…")).toBeVisible({ timeout: 10_000 });
   await partner.screenshot({ path: ".context/screenshots/draft-partner-view.png" });
 
   await host.getByRole("button", { name: "Desfazer" }).click();
-  await expect(partner.getByText("Ana está baixando jogos…")).toBeHidden({ timeout: 10_000 });
+  await expect(partner.getByText("Teste Ana está baixando jogos…")).toBeHidden({ timeout: 10_000 });
 
   await hostCtx.close();
   await partnerCtx.close();

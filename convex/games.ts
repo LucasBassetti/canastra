@@ -21,6 +21,15 @@ const ONLINE_RECHECK_MS = 120_000;
 /** Round summary stays up this long before the next round starts on its own. */
 const ROUND_BREAK_MS = 45_000;
 
+/** For scheduled jobs: the game may have been deleted by the daily cleanup since they were queued. */
+async function loadGameIfExists(ctx: MutationCtx, gameId: Id<"games">) {
+  const game = await ctx.db.get(gameId);
+  if (!game) return null;
+  const room = await ctx.db.get(game.roomId);
+  if (!room) return null;
+  return { game, room, state: readState(game) };
+}
+
 async function loadGame(ctx: MutationCtx, gameId: Id<"games">) {
   const game = await ctx.db.get(gameId);
   if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
@@ -255,7 +264,9 @@ async function anyoneOnline(ctx: MutationCtx, room: Doc<"rooms">): Promise<boole
 export const botTurn = internalMutation({
   args: { gameId: v.id("games"), seat: v.number(), version: v.number() },
   handler: async (ctx, { gameId, seat, version }) => {
-    const { game, room, state } = await loadGame(ctx, gameId);
+    const loaded = await loadGameIfExists(ctx, gameId);
+    if (!loaded) return;
+    const { game, room, state } = loaded;
     if (game.version !== version || state.status !== "playing" || state.round.turnSeat !== seat) return;
     if (room.seats[seat]?.kind !== "bot" && !game.takeover[seat]) return;
     if (!(await anyoneOnline(ctx, room))) {
@@ -309,7 +320,9 @@ const safeDiscard = (hand: string[]): Action => ({ type: "commitTurn", plays: []
 export const checkAbsence = internalMutation({
   args: { gameId: v.id("games"), seat: v.number(), version: v.number() },
   handler: async (ctx, { gameId, seat, version }) => {
-    const { game, room, state } = await loadGame(ctx, gameId);
+    const loaded = await loadGameIfExists(ctx, gameId);
+    if (!loaded) return;
+    const { game, room, state } = loaded;
     if (game.version !== version || state.status !== "playing" || state.round.turnSeat !== seat) return;
     const slot = room.seats[seat];
     if (slot?.kind !== "human") return;
@@ -332,7 +345,9 @@ export const checkAbsence = internalMutation({
 export const autoNextRound = internalMutation({
   args: { gameId: v.id("games"), version: v.number() },
   handler: async (ctx, { gameId, version }) => {
-    const { game, room, state } = await loadGame(ctx, gameId);
+    const loaded = await loadGameIfExists(ctx, gameId);
+    if (!loaded) return;
+    const { game, room, state } = loaded;
     if (game.version !== version || state.status !== "roundOver") return;
     const humans = room.seats.flatMap((s) => (s.kind === "human" ? [s.playerId] : []));
     const anyoneHere = (await Promise.all(humans.map((id) => isOnline(ctx, id)))).some(Boolean);

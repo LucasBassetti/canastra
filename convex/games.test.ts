@@ -3,7 +3,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeView } from "../engine/codec";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { LOG_TAIL } from "./gameStore";
 import schema from "./schema";
@@ -375,5 +375,64 @@ describe("view compatibility", () => {
     expect(Array.isArray(full.view.hand)).toBe(true);
     const compact = await t.query(api.games.view, { token: TOKEN, gameId, compact: true });
     expect(typeof compact.view.hand).toBe("string");
+  });
+});
+
+describe("daily cleanup", () => {
+  it("deletes games idle for 2 days with their events and room, and keeps recent ones", async () => {
+    const { t, code, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const now = Date.now();
+    // The first game hasn't had an action for 3 days.
+    await t.run((ctx) => ctx.db.patch(gameId, { lastActionAt: now - 3 * 24 * 60 * 60 * 1000 }));
+
+    const result = await t.mutation(internal.cleanup.deleteOldGames, { now });
+    expect(result.games).toBe(1);
+    const left = await t.run(async (ctx) => ({
+      game: await ctx.db.get(gameId),
+      events: await ctx.db
+        .query("gameEvents")
+        .withIndex("by_game_round", (q) => q.eq("gameId", gameId))
+        .collect(),
+      room: await ctx.db
+        .query("rooms")
+        .withIndex("by_code", (q) => q.eq("code", code))
+        .unique(),
+    }));
+    expect(left.game).toBeNull();
+    expect(left.events).toHaveLength(0);
+    expect(left.room).toBeNull();
+  });
+
+  it("keeps a game that had an action recently", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await runBots(t);
+    const result = await t.mutation(internal.cleanup.deleteOldGames, {});
+    expect(result.games).toBe(0);
+    expect(await t.run((ctx) => ctx.db.get(gameId))).not.toBeNull();
+  });
+});
+
+describe("deleting test data", () => {
+  it("removes test players and their rooms, but keeps anyone online", async () => {
+    const { t, code, gameId } = await setupRoomWithBots(); // host "Ana", online right now
+    const kept = await t.mutation(internal.admin.deleteTestData, { names: ["Ana"] });
+    expect(kept.players).toBe(0);
+    expect(await t.run((ctx) => ctx.db.get(gameId))).not.toBeNull();
+
+    vi.advanceTimersByTime(5 * 60_000); // gone for a while
+    const result = await t.mutation(internal.admin.deleteTestData, { names: ["Ana"] });
+    expect(result).toMatchObject({ players: 1, rooms: 1, games: 1 });
+    const left = await t.run(async (ctx) => ({
+      players: await ctx.db.query("players").collect(),
+      room: await ctx.db
+        .query("rooms")
+        .withIndex("by_code", (q) => q.eq("code", code))
+        .unique(),
+      game: await ctx.db.get(gameId),
+    }));
+    expect(left.players).toHaveLength(0);
+    expect(left.room).toBeNull();
+    expect(left.game).toBeNull();
   });
 });

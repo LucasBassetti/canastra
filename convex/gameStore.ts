@@ -57,7 +57,12 @@ export async function saveState(
       event: encodeEvent(event),
     });
   }
-  await ctx.db.patch(gameId, { state: storedState(next), version: next.version, ...extra });
+  await ctx.db.patch(gameId, {
+    state: storedState(next),
+    version: next.version,
+    lastActionAt: Date.now(),
+    ...extra,
+  });
 }
 
 /** Drops the stored events of a round (dev tools that rewrite a round from scratch). */

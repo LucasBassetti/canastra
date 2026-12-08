@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Creates players, rooms and games: local backend only, never against the deployed site.
+test.skip(!!process.env.BASE_URL, "creates data; local backend only");
+
 // Runs against the Convex dev deployment in .env.local.
 test.setTimeout(90_000);
 
@@ -19,7 +22,7 @@ for (const vp of [
     const page = await context.newPage();
     await page.goto("/");
 
-    await page.getByLabel("Como você se chama?").fill("Teste");
+    await page.getByLabel("Como você se chama?").fill("Teste Solo");
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.screenshot({ path: shot(`${vp.name}-1-home`) });
 

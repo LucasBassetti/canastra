@@ -35,7 +35,7 @@ pnpm dev           # Vite on http://localhost:5173 (add --host to open it on a p
 | Script | What it does |
 |---|---|
 | `pnpm test` | Engine, bot, UI helpers and backend tests |
-| `pnpm e2e` | Plays through the table, lobby and gestures (starts the local backend and Vite; `BASE_URL=https://… pnpm e2e` targets a deployed site) |
+| `pnpm e2e` | Plays through the table, lobby and gestures on the local backend (starts it and Vite). `BASE_URL=https://… pnpm e2e` only runs the read-only smoke check against a deployed site: specs that create players and games skip there |
 | `pnpm sim [games]` | Bot tournaments: bot vs baseline and bot vs bot |
 | `pnpm lint` / `pnpm format` | Biome |
 | `pnpm typecheck` | TypeScript |
