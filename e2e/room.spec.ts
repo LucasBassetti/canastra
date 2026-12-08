@@ -93,3 +93,18 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await hostCtx.close();
   await guestCtx.close();
 });
+
+test("a device with a saved name the server doesn't know registers itself again", async ({ browser }) => {
+  const ctx = await browser.newContext(phone);
+  // As after a backend move: the phone remembers a name and a token, the server has neither.
+  await ctx.addInitScript(() => {
+    localStorage.setItem("canastra.name", "Nete");
+    localStorage.setItem("canastra.token", `stale-${Math.random().toString(36).slice(2)}-0000000000`);
+  });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Criar mesa" }).click();
+  await expect(page).toHaveURL(/\/sala\/[A-Z]{4}$/);
+  await expect(page.getByText("Você")).toBeVisible();
+  await ctx.close();
+});
