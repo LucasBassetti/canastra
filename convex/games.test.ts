@@ -285,10 +285,11 @@ describe("live drafts", () => {
       version,
       plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
     });
-    const { draft } = await t.query(api.games.view, { token: TOKEN, gameId });
+    const draft = await t.query(api.games.draft, { token: TOKEN, gameId });
     expect(draft?.seat).toBe(0);
     expect(draft?.newMeldIds).toHaveLength(1);
-    expect(draft?.melds.at(-1)?.slots.map((s) => s.card.id)).toEqual(["H3a", "H4a", "H5a"]);
+    const melds = draft?.melds as Array<{ slots: Array<{ card: { id: string } }> }>;
+    expect(melds.at(-1)?.slots.map((s) => s.card.id)).toEqual(["H3a", "H4a", "H5a"]);
   });
 
   it("ignores an invalid layout and clears when emptied", async () => {
@@ -299,7 +300,7 @@ describe("live drafts", () => {
       version,
       plays: [{ type: "newMeld", cardIds: ["H3a", "C9a", "D2a"] }],
     });
-    expect((await t.query(api.games.view, { token: TOKEN, gameId })).draft).toBeNull();
+    expect(await t.query(api.games.draft, { token: TOKEN, gameId })).toBeNull();
     await t.mutation(api.games.setDraft, {
       token: TOKEN,
       gameId,
@@ -307,7 +308,7 @@ describe("live drafts", () => {
       plays: [{ type: "newMeld", cardIds: ["H3a", "H4a", "H5a"] }],
     });
     await t.mutation(api.games.setDraft, { token: TOKEN, gameId, version, plays: [] });
-    expect((await t.query(api.games.view, { token: TOKEN, gameId })).draft).toBeNull();
+    expect(await t.query(api.games.draft, { token: TOKEN, gameId })).toBeNull();
   });
 
   it("disappears once the turn is sent", async () => {
@@ -328,6 +329,6 @@ describe("live drafts", () => {
         discard: "C9a",
       },
     });
-    expect((await t.query(api.games.view, { token: TOKEN, gameId })).draft).toBeNull();
+    expect(await t.query(api.games.draft, { token: TOKEN, gameId })).toBeNull();
   });
 });
