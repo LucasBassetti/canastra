@@ -1,8 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { createGame } from "../engine/game";
-import type { GameState } from "../engine/types";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
+import { readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
 import { requirePlayer, roomByCode, seatOfPlayer, touchPresence } from "./lib";
 
@@ -44,7 +44,7 @@ export const create = mutation({
       code,
       hostPlayerId: player._id,
       seats: [
-        { kind: "human", playerId: player._id },
+        { kind: "human", playerId: player._id, name: player.name },
         { kind: "empty" },
         { kind: "empty" },
         { kind: "empty" },
@@ -80,7 +80,7 @@ export const join = mutation({
     if (seat === undefined)
       throw new ConvexError({ code: wanted !== undefined ? "SEAT_TAKEN" : "ROOM_FULL" });
     const seats = [...room.seats];
-    seats[seat] = { kind: "human", playerId: player._id };
+    seats[seat] = { kind: "human", playerId: player._id, name: player.name };
     await ctx.db.patch(room._id, { seats });
     return room.code;
   },
@@ -100,7 +100,7 @@ export const replaceBot = mutation({
     if (room.seats[seat]?.kind !== "bot") throw new ConvexError({ code: "SEAT_TAKEN" });
 
     const seats = [...room.seats];
-    seats[seat] = { kind: "human", playerId: player._id };
+    seats[seat] = { kind: "human", playerId: player._id, name: player.name };
     await ctx.db.patch(room._id, { seats });
     await touchPresence(ctx, player._id);
 
@@ -110,7 +110,7 @@ export const replaceBot = mutation({
     await ctx.db.patch(game._id, { takeover, paused: false });
     // A bot turn already scheduled for this seat now does nothing; schedule what comes next
     // (their absence check if it's their turn, or the next bot turn if the table was paused).
-    const state = game.state as GameState;
+    const state = readState(game);
     if (state.status === "playing" && (game.paused || state.round.turnSeat === seat)) {
       await scheduleNextStep(ctx, { ...game, takeover, paused: false }, { ...room, seats });
     }
@@ -200,7 +200,7 @@ export const start = mutation({
     const state = createGame(seed);
     const gameId = await ctx.db.insert("games", {
       roomId: room._id,
-      state,
+      state: storedState(state),
       version: state.version,
       takeover: [false, false, false, false],
     });
@@ -225,14 +225,14 @@ export const rematch = mutation({
     if (seatOfPlayer(room, player._id) === -1) throw new ConvexError({ code: "NOT_SEATED" });
     // Someone else already started it: just follow.
     if (room.gameId && room.gameId !== gameId) return room.gameId;
-    if ((game.state as GameState).status !== "gameOver") throw new ConvexError({ code: "GAME_NOT_OVER" });
+    if (readState(game).status !== "gameOver") throw new ConvexError({ code: "GAME_NOT_OVER" });
 
     await touchPresence(ctx, player._id);
     const seed = `${room.code}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
     const state = createGame(seed);
     const newGameId = await ctx.db.insert("games", {
       roomId: room._id,
-      state,
+      state: storedState(state),
       version: state.version,
       takeover: [false, false, false, false],
     });

@@ -7,7 +7,13 @@ import "./lib/installPrompt";
 import { startPwaUpdates } from "./lib/pwaUpdate";
 import "./index.css";
 
-const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
+// Production builds use the backend pinned in .env.production (VITE_CONVEX_PROD_URL). A plain
+// VITE_CONVEX_URL set in the hosting dashboard would otherwise win over it.
+const convexUrl = (
+  import.meta.env.PROD
+    ? (import.meta.env.VITE_CONVEX_PROD_URL ?? import.meta.env.VITE_CONVEX_URL)
+    : import.meta.env.VITE_CONVEX_URL
+) as string | undefined;
 if (!convexUrl) throw new Error("VITE_CONVEX_URL is not set. Run `pnpm dev:backend` first.");
 
 const convex = new ConvexReactClient(convexUrl);

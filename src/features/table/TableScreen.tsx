@@ -224,7 +224,7 @@ export function TableScreen({
           hint={c.isMyTurn && c.hint ? c.hint : null}
           error={c.error}
           errorCount={c.errorCount}
-          statusKey={`${view.log.length}-${view.turn.seat}-${view.turn.phase}-${c.taking}-${c.selectedIds.size > 0}`}
+          statusKey={`${view.roundNumber}-${view.log.at(-1)?.seq ?? 0}-${view.turn.seat}-${view.turn.phase}-${c.taking}-${c.selectedIds.size > 0}`}
           actions={actions}
           stock={
             c.can.endRound

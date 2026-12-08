@@ -30,16 +30,20 @@ export function seatOfPlayer(room: Doc<"rooms">, playerId: Id<"players">): numbe
   return room.seats.findIndex((s) => s.kind === "human" && s.playerId === playerId);
 }
 
-export async function touchPresence(ctx: MutationCtx, playerId: Id<"players">) {
+/** Marks the player as seen now. Returns whether they were already online before this. */
+export async function touchPresence(ctx: MutationCtx, playerId: Id<"players">): Promise<boolean> {
   const existing = await ctx.db
     .query("presence")
     .withIndex("by_player", (q) => q.eq("playerId", playerId))
     .unique();
-  if (existing) await ctx.db.patch(existing._id, { lastSeenAt: Date.now() });
-  else await ctx.db.insert("presence", { playerId, lastSeenAt: Date.now() });
+  const now = Date.now();
+  if (existing) await ctx.db.patch(existing._id, { lastSeenAt: now });
+  else await ctx.db.insert("presence", { playerId, lastSeenAt: now });
+  return existing !== null && now - existing.lastSeenAt < ONLINE_WINDOW_MS;
 }
 
-export const ONLINE_WINDOW_MS = 45_000;
+/** Heartbeats come every 30s; two missed ones in a row mean the player is gone. */
+export const ONLINE_WINDOW_MS = 75_000;
 
 export async function isOnline(ctx: QueryCtx, playerId: Id<"players">): Promise<boolean> {
   const presence = await ctx.db
