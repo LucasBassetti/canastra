@@ -1,5 +1,8 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
+// Uses the dev-only table preview (/dev/mesa), which deployed sites don't have.
+test.skip(!!process.env.BASE_URL, "dev server only");
+
 // Real touch input (CDP), since a finger behaves differently from a mouse: it trembles while
 // holding, and the browser applies touch rules (callouts, implicit pointer capture).
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
