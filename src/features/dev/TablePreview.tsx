@@ -1,5 +1,6 @@
 import { createDeck } from "../../../engine/cards";
 import { CROWDED_TABLE } from "../../../engine/fixtures";
+import { arrangeMeld } from "../../../engine/melds";
 import { setupGame } from "../../../engine/testing";
 import { projectView } from "../../../engine/view";
 import { TableScreen } from "../table/TableScreen";
@@ -117,8 +118,20 @@ const state = lopsidedOpening
   : stockOut
     ? (() => {
         const s = buildCrowdedTable();
+        const leftover = s.round.stock;
         s.round.stock = [];
         s.round.stockExhausted = true;
+        // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
+        if (params.has("lixo")) {
+          const fits = leftover.find((card) =>
+            s.round.melds.A.some((meld) => {
+              if (meld.slots.some((slot) => slot.isWild)) return false;
+              const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
+              return next !== null && !next.slots.some((slot) => slot.isWild);
+            }),
+          );
+          if (fits) s.round.discardPile = [...s.round.discardPile, fits];
+        }
         return s;
       })()
     : pileOpening
@@ -139,6 +152,10 @@ const seats = [
 ];
 
 export default function TablePreview() {
-  const controller = useTurnController(view, async () => null);
+  // Nothing is sent anywhere; the last action is kept on window for e2e checks.
+  const controller = useTurnController(view, async (action) => {
+    (window as unknown as { lastAction?: unknown }).lastAction = action;
+    return null;
+  });
   return <TableScreen view={view} seats={seats} controller={controller} lastEvent={null} onMenu={() => {}} />;
 }

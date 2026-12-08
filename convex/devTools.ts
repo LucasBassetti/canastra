@@ -75,3 +75,21 @@ export const crowdTable = internalMutation({
     return { stock: rest.length, pile: pile.length, hand: hand.length };
   },
 });
+
+/**
+ * Development only: empties the stock of a game, to check what happens when it runs out.
+ * Run: npx convex run devTools:emptyStock '{"gameId":"..."}'
+ */
+export const emptyStock = internalMutation({
+  args: { gameId: v.id("games") },
+  handler: async (ctx, { gameId }) => {
+    if (process.env.ALLOW_DEV_TOOLS !== "true") throw new ConvexError({ code: "DEV_TOOLS_DISABLED" });
+    const game = await ctx.db.get(gameId);
+    if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
+    const state = game.state as GameState;
+    state.round.stock = [];
+    state.round.stockExhausted = true;
+    state.version++;
+    await ctx.db.patch(gameId, { state, version: state.version });
+  },
+});

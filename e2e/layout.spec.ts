@@ -38,6 +38,7 @@ test("dragging a card rearranges the hand", async ({ browser }) => {
   const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + 10, from.y + 20);
   await page.mouse.down();
+  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(from.x + 30, from.y + 20, { steps: 5 });
   await page.mouse.move(to.x + to.width / 2, to.y + 20, { steps: 15 });
   await page.mouse.up();
@@ -142,6 +143,7 @@ async function dragTo(
   const b = (await to.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + 20);
   await page.mouse.down();
+  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(a.x + a.width / 2, a.y - 10, { steps: 4 });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 20 });
   await page.mouse.up();
@@ -164,7 +166,7 @@ test("dragging a hand card onto the pile discards it", async ({ browser }) => {
   await dragTo(
     page,
     page.getByRole("button", { name: /^Rei de copas/ }),
-    page.getByRole("button", { name: /Pegar o lixo|Descartar/ }),
+    page.getByRole("button", { name: /^Pegar o lixo|no lixo/ }),
   );
   // The fixture's send() is a no-op, so the discard just has to be accepted without an error.
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -226,6 +228,7 @@ test("while dragging, only the melds the card fits light up", async ({ browser }
   const a = (await card.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + 20);
   await page.mouse.down();
+  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(a.x + a.width / 2, a.y - 60, { steps: 8 });
   await expect.poll(() => hearts.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.45");
   await expect(clubs).toHaveCSS("outline-style", "dashed");
@@ -266,13 +269,20 @@ for (const width of [402, 360]) {
   });
 }
 
-test("with the stock empty, the player can end the round", async ({ browser }) => {
+test("with the stock empty, tapping the stock ends the round", async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await page.goto("/dev/mesa?fim");
-  await expect(page.getByRole("button", { name: "Encerrar rodada" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Comprar do monte/ })).toBeDisabled();
-  await expect(page.getByText(/O monte acabou/)).toBeVisible();
+  const stock = page.getByRole("button", { name: "Encerrar rodada" });
+  await expect(stock).toBeEnabled();
+  await expect(page.getByText("Toque no monte pra encerrar")).toBeVisible();
+  await page.waitForTimeout(900);
   await page.screenshot({ path: ".context/screenshots/stock-out-390.png" });
+  await stock.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { lastAction?: { type: string } }).lastAction?.type ?? null),
+    )
+    .toBe("endRound");
 });
 
 test("a meld being laid down can be dragged back to the hand", async ({ browser }) => {
@@ -288,8 +298,78 @@ test("a meld being laid down can be dragged back to the hand", async ({ browser 
   const hand = (await page.getByRole("region", { name: "Sua mão" }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
+  await page.waitForTimeout(300); // hold: a drag starts after a short press
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 20, { steps: 4 });
   await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2, { steps: 20 });
   await page.mouse.up();
   await expect(staged).toHaveCount(before - 1);
+});
+
+test("swiping across cards selects them all", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const cards = page.getByRole("region", { name: "Sua mão" }).getByRole("button");
+  const a = (await cards.nth(0).boundingBox())!;
+  const b = (await cards.nth(3).boundingBox())!;
+  await page.mouse.move(a.x + 10, a.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 10, b.y + 20, { steps: 12 });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("region", { name: "Sua mão" }).getByRole("button", { pressed: true }),
+  ).toHaveCount(4);
+});
+
+test("the discard target (sort button spot) only discards after the card rests on it", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const hand = page.getByRole("region", { name: "Sua mão" });
+  const lastAction = () =>
+    page.evaluate(() => (window as unknown as { lastAction?: { type: string } }).lastAction?.type ?? null);
+  const hold = async () => {
+    const from = (await hand.getByRole("button").last().boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + 20);
+    await page.mouse.down();
+    await page.waitForTimeout(300);
+    await page.mouse.move(from.x + from.width / 2, from.y + 10, { steps: 3 });
+  };
+  const bar = page.getByRole("img", { name: /pra descartar/ });
+
+  // Passing over it and letting go right away: nothing is discarded.
+  await hold();
+  await expect(bar).toHaveAttribute("aria-label", "Segure aqui pra descartar");
+  const z = (await bar.boundingBox())!;
+  await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  expect(await lastAction()).toBeNull();
+
+  // Resting on it: the bar fills, then a release discards.
+  await hold();
+  await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2, { steps: 4 });
+  await expect(bar).toHaveAttribute("aria-label", "Solte pra descartar");
+  await page.screenshot({ path: ".context/screenshots/discard-armed.png" });
+  await page.mouse.up();
+  await expect.poll(lastAction).toBe("commitTurn");
+});
+
+test("the trash button discards the one selected card", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const trash = page.getByRole("button", { name: "Descartar a carta escolhida" });
+  await expect(trash).toBeDisabled();
+  await page.getByRole("region", { name: "Sua mão" }).getByRole("button").first().click();
+  await expect(trash).toBeEnabled();
+  await page.screenshot({
+    path: ".context/screenshots/hand-bar-390.png",
+    clip: { x: 0, y: 600, width: 390, height: 244 },
+  });
+  await trash.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { lastAction?: { type: string } }).lastAction?.type ?? null),
+    )
+    .toBe("commitTurn");
 });
