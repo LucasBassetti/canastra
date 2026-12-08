@@ -68,6 +68,7 @@ export function NameForm({ onDone }: { onDone: (name: string) => void }) {
 
 export function HomeScreen() {
   const navigate = useNavigate();
+  const upsertPlayer = useMutation(api.players.upsert);
   const createRoom = useMutation(api.rooms.create);
   const [name, setName] = useState(getSavedName());
   const [editingName, setEditingName] = useState(getSavedName() === "");
@@ -78,6 +79,10 @@ export function HomeScreen() {
   const create = async () => {
     setBusy(true);
     try {
+      // Make sure the server knows this device first: right after the app opens, the automatic
+      // re-registration (useEnsurePlayer) may not have finished yet. Upserting is idempotent.
+      const saved = getSavedName();
+      if (saved) await upsertPlayer({ token: getToken(), name: saved });
       const roomCode = await createRoom({ token: getToken() });
       navigate(`/sala/${roomCode}`);
     } catch (err) {
