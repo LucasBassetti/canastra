@@ -15,10 +15,19 @@ describe("detectHandGroups", () => {
   });
 
   it("lets the player decide where the ace goes", () => {
-    // Ace next to the King: high ace, and the 2 acts as a wild Jack.
-    expect(groups("SQ SK SA S2 S3 S4")).toEqual(["SQ SK SA S2"]);
+    // Ace next to the King: high ace; the 2 then starts its own clean run with the 3 and 4.
+    expect(groups("SQ SK SA S2 S3 S4")).toEqual(["SQ SK SA", "S2 S3 S4"]);
     // Ace before 2 and 3: low ace, clean run.
     expect(groups("SA S2 S3 SQ SK")).toEqual(["SA S2 S3"]);
+  });
+
+  it("keeps a 2 for the clean run of its suit instead of using it as a wild before it", () => {
+    // J♣ Q♣ K♣ 2♠ 3♠ 4♠ 2♦ 6♠: the 2♠ belongs with 3♠ 4♠, not on J♣ Q♣ K♣.
+    expect(groups("CJ CQ CK S2 S3 S4 D2 S6")).toEqual(["CJ CQ CK", "S2 S3 S4"]);
+  });
+
+  it("still uses a wild when it doesn't cost a clean run", () => {
+    expect(groups("C9 C10 JK H3 H4")).toEqual(["C9 C10 JK"]);
   });
 
   it("counts a joker where the player placed it", () => {
