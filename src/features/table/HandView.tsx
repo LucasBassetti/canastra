@@ -7,7 +7,7 @@ import { t } from "../../i18n/pt-BR";
 import { EASE_OUT } from "../../lib/motion";
 import { PlayingCard } from "../../ui/PlayingCard";
 import type { HandGroup } from "./handGroups";
-import { cancelPendingDrag, DROP_HAND, STAGED_DRAG_PREFIX, useDropTarget } from "./TableDnd";
+import { cancelPendingDrag, DROP_HAND, STAGED_DRAG_PREFIX, useDraggedIds, useDropTarget } from "./TableDnd";
 import { useFlip } from "./useFlip";
 
 const SINGLE_ROW_MAX = 8;
@@ -213,6 +213,8 @@ function SortableCard({
   newCardId,
   disabled,
 }: SortableCardProps) {
+  // Cards moving with the dragged one (a selection) dim in place too.
+  const inDraggedGroup = useDraggedIds().includes(card.id);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
   });
@@ -246,7 +248,7 @@ function SortableCard({
       }}
       className={`relative rounded-[8px] ${
         selected ? "-translate-y-[16px]" : ""
-      } ${isDragging ? "opacity-35" : ""}`}
+      } ${isDragging || inDraggedGroup ? "opacity-35" : ""}`}
     >
       <PlayingCard card={card} size="hand" selected={selected} className={isNew ? "drawn-pop" : ""} />
       {color && (

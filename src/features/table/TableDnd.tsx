@@ -54,7 +54,8 @@ type TableDndProps = {
   renderOverlay: (cardIds: CardId[], overId: string | null) => ReactNode;
   /** Whether a drop target takes these cards; only those light up while dragging. */
   accepts: (targetId: string, cardIds: CardId[]) => boolean;
-  onReorder: (activeId: CardId, overId: CardId) => void;
+  /** `group`: every card being moved (the selection, when the dragged card is part of it). */
+  onReorder: (activeId: CardId, overId: CardId, group: CardId[]) => void;
   onDropOnMeld: (meldId: string, cardIds: CardId[]) => void;
   onDropOnPile: (cardId: CardId) => void;
   /** A card released on the discard bar above the hand (it decides whether it was armed). */
@@ -97,7 +98,7 @@ export function TableDnd(props: TableDndProps) {
     } else if (target === DROP_PILE) {
       if (group.length === 1) props.onDropOnPile(group[0] as CardId);
     } else if (target === DROP_NEW_MELD) props.onDropOnNewMeld(group);
-    else if (target !== String(active.id)) props.onReorder(String(active.id), target);
+    else if (target !== String(active.id)) props.onReorder(String(active.id), target, group);
   };
 
   return (
@@ -134,4 +135,9 @@ export function useDropTarget(id: string, enabled: boolean) {
   const dragging = enabled && active !== null;
   const fits = dragging && dragged !== null && accepts(id, dragged);
   return { setNodeRef, isOver: fits && isOver, dragging, fits };
+}
+
+/** Cards currently being dragged (empty when nothing is). */
+export function useDraggedIds(): readonly CardId[] {
+  return useContext(DragStateContext).dragged ?? [];
 }

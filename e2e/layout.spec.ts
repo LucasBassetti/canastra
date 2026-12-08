@@ -380,3 +380,33 @@ test("selecting one card turns the sort button into a trash button that discards
     )
     .toBe("commitTurn");
 });
+
+test("dragging selected cards moves them all, together", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const cards = page.getByRole("region", { name: "Sua mão" }).getByRole("button");
+  // Names without the ", nova"/", do lixo" badges, and only once the hand is on screen.
+  const names = async () =>
+    (await cards.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""))).map(
+      (n) => n.split(",")[0],
+    );
+  await expect(cards.first()).toBeVisible();
+  const before = await names();
+  const picked = [before[0], before[1], before[2]];
+  for (const i of [0, 1, 2]) await cards.nth(i).click();
+  const from = (await cards.nth(1).boundingBox())!;
+  const to = (await cards.nth(6).boundingBox())!;
+  await page.mouse.move(from.x + 12, from.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 12, from.y + 10, { steps: 3 });
+  await page.mouse.move(to.x + to.width / 2, to.y + 30, { steps: 15 });
+  await page.screenshot({
+    path: ".context/screenshots/drag-group.png",
+    clip: { x: 0, y: 560, width: 390, height: 284 },
+  });
+  await page.mouse.up();
+  const after = await names();
+  const at = after.indexOf(picked[0] ?? "");
+  expect(at).toBeGreaterThan(0);
+  expect(after.slice(at, at + 3)).toEqual(picked);
+});
