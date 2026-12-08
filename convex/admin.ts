@@ -1,4 +1,7 @@
+import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { deleteGame } from "./cleanup";
+import { isOnline } from "./lib";
 
 const BATCH = 400;
 const SCHEDULED_SCAN = 300;
@@ -49,5 +52,66 @@ export const wipeGameData = internalMutation({
       (await ctx.db.query("rooms").first()) ??
       (await ctx.db.query("presence").first());
     return { ...counts, done: left === null };
+  },
+});
+
+/**
+ * Maintenance: removes players created by automated tests run against a deployment, and every
+ * room (with its game) where all the people seated are such players. A listed player who is
+ * seated in a room with anyone else is kept. Real people who happen to share a name lose
+ * nothing: the app registers a device again from its saved name (useEnsurePlayer).
+ *   npx convex run --prod admin:deleteTestData '{"names":["Teste","Ana","Beto","Nete"]}'
+ */
+export const deleteTestData = internalMutation({
+  args: { names: v.array(v.string()) },
+  handler: async (ctx, { names }) => {
+    const players = await ctx.db.query("players").collect();
+    const testIds = new Set(players.filter((p) => names.includes(p.name)).map((p) => p._id as string));
+    let budget = 2000;
+    let rooms = 0;
+    let games = 0;
+
+    const seatedElsewhere = new Set<string>();
+    for (const room of await ctx.db.query("rooms").collect()) {
+      const humans = room.seats.flatMap((s) => (s.kind === "human" ? [s.playerId as string] : []));
+      const onlyTesters = humans.length > 0 && humans.every((id) => testIds.has(id));
+      // Someone with a test-like name who is online right now is a real person playing: keep.
+      const anyoneOnline = (
+        await Promise.all(
+          room.seats.map((slot) => (slot.kind === "human" ? isOnline(ctx, slot.playerId) : false)),
+        )
+      ).some(Boolean);
+      if (!onlyTesters || anyoneOnline || budget <= 0) {
+        for (const id of humans) seatedElsewhere.add(id);
+        continue;
+      }
+      if (room.gameId) {
+        const game = await ctx.db.get(room.gameId);
+        if (game) {
+          const done = await deleteGame(ctx, game, budget);
+          budget -= done.used;
+          if (!done.finished) {
+            for (const id of humans) seatedElsewhere.add(id);
+            continue;
+          }
+          games++;
+        }
+      }
+      await ctx.db.delete(room._id);
+      rooms++;
+    }
+
+    let removed = 0;
+    for (const player of players) {
+      if (!testIds.has(player._id) || seatedElsewhere.has(player._id)) continue;
+      const presence = await ctx.db
+        .query("presence")
+        .withIndex("by_player", (q) => q.eq("playerId", player._id))
+        .unique();
+      if (presence) await ctx.db.delete(presence._id);
+      await ctx.db.delete(player._id);
+      removed++;
+    }
+    return { players: removed, rooms, games, done: budget > 0 };
   },
 });

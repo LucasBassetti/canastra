@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Creates players, rooms and games: local backend only, never against the deployed site.
+test.skip(!!process.env.BASE_URL, "creates data; local backend only");
+
 // Runs against the Convex dev deployment in .env.local.
 test.setTimeout(60_000);
 
@@ -9,7 +12,7 @@ test("a guest chooses to play against the host", async ({ browser }) => {
   const hostCtx = await browser.newContext(phone);
   const host = await hostCtx.newPage();
   await host.goto("/");
-  await host.getByLabel("Como você se chama?").fill("Ana");
+  await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
   await host.screenshot({ path: ".context/screenshots/home-390.png" });
   await host.getByRole("button", { name: "Criar mesa" }).click();
@@ -21,15 +24,15 @@ test("a guest chooses to play against the host", async ({ browser }) => {
   const guestCtx = await browser.newContext(phone);
   const guest = await guestCtx.newPage();
   await guest.goto(url);
-  await guest.getByLabel("Como você se chama?").fill("Beto");
+  await guest.getByLabel("Como você se chama?").fill("Teste Beto");
   await guest.getByRole("button", { name: "Continuar" }).click();
-  await expect(guest.getByRole("heading", { name: "Ana te chamou pra jogar" })).toBeVisible();
+  await expect(guest.getByRole("heading", { name: "Teste Ana te chamou pra jogar" })).toBeVisible();
   await guest.screenshot({ path: ".context/screenshots/choose-side-390.png" });
-  await guest.getByRole("button", { name: /Jogar contra Ana/ }).click();
+  await guest.getByRole("button", { name: /Jogar contra Teste Ana/ }).click();
 
   // The guest replaced a bot on the rival team; the host still sees a full table.
-  await expect(guest.getByText(/Esperando Ana começar/)).toBeVisible();
-  await expect(host.getByText("Beto")).toBeVisible();
+  await expect(guest.getByText(/Esperando Teste Ana começar/)).toBeVisible();
+  await expect(host.getByText("Teste Beto")).toBeVisible();
   await expect(host.getByText("4 de 4 lugares ocupados")).toBeVisible();
   await host.screenshot({ path: ".context/screenshots/lobby-host-390.png" });
   await guest.screenshot({ path: ".context/screenshots/lobby-guest-390.png" });
@@ -42,7 +45,7 @@ test("the lobby never scrolls sideways", async ({ browser }) => {
   for (const width of [360, 390]) {
     const page = await browser.newPage({ ...phone, viewport: { width, height: 780 } });
     await page.goto("/");
-    await page.getByLabel("Como você se chama?").fill("Ana");
+    await page.getByLabel("Como você se chama?").fill("Teste Ana");
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("button", { name: "Criar mesa" }).click();
     await expect(page.getByRole("button", { name: "Completar com robôs" })).toBeVisible();
@@ -59,7 +62,7 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   const hostCtx = await browser.newContext(phone);
   const host = await hostCtx.newPage();
   await host.goto("/");
-  await host.getByLabel("Como você se chama?").fill("Ana");
+  await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
   await host.getByRole("button", { name: "Criar mesa" }).click();
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
@@ -71,16 +74,16 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   const guestCtx = await browser.newContext(phone);
   const guest = await guestCtx.newPage();
   await guest.goto(url);
-  await guest.getByLabel("Como você se chama?").fill("Beto");
+  await guest.getByLabel("Como você se chama?").fill("Teste Beto");
   await guest.getByRole("button", { name: "Continuar" }).click();
   await expect(guest.getByText(/A partida já começou/)).toBeVisible();
   await guest.screenshot({ path: ".context/screenshots/join-in-progress-390.png" });
-  await guest.getByRole("button", { name: /Jogar com Ana/ }).click();
+  await guest.getByRole("button", { name: /Jogar com Teste Ana/ }).click();
 
   // The guest lands at the table in the partner seat; the host sees them there.
   await expect(guest).toHaveURL(/\/jogo\//);
   await expect(guest.getByRole("region", { name: "Sua mão" })).toBeVisible();
-  await expect(host.locator("section[aria-labelledby='team-us']").getByText("Beto")).toBeVisible();
+  await expect(host.locator("section[aria-labelledby='team-us']").getByText("Teste Beto")).toBeVisible();
 
   // The menu offers a reload and a way to open another table from a pasted link.
   await guest.getByRole("button", { name: "Menu" }).click();
@@ -98,7 +101,7 @@ test("a device with a saved name the server doesn't know registers itself again"
   const ctx = await browser.newContext(phone);
   // As after a backend move: the phone remembers a name and a token, the server has neither.
   await ctx.addInitScript(() => {
-    localStorage.setItem("canastra.name", "Nete");
+    localStorage.setItem("canastra.name", "Teste Nete");
     localStorage.setItem("canastra.token", `stale-${Math.random().toString(36).slice(2)}-0000000000`);
   });
   const page = await ctx.newPage();
