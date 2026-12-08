@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { chooseAction } from "../bot/index";
 import { applyAction } from "../engine/game";
 import { resolvePlays } from "../engine/plays";
-import { type Action, type GameState, type Seat, teamOf } from "../engine/types";
+import { type Action, type GameState, type Play, type Seat, teamOf } from "../engine/types";
 import { projectView } from "../engine/view";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -10,10 +10,12 @@ import { internalMutation, type MutationCtx, mutation, query } from "./_generate
 import { isOnline, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
 import { actionValidator, playValidator } from "./validators";
 
-const BOT_DRAW_DELAY_MS = 1200;
-const BOT_PLAY_DELAY_MS = 1800;
+/** A bot plays its whole turn (draw, then lay down and discard) in one step after this delay. */
+const BOT_TURN_DELAY_MS = 2200;
 /** How long an offline player's turn waits before a bot plays it. */
 const ABSENCE_TIMEOUT_MS = 60_000;
+/** While the player on turn is online and thinking, how often to look again. */
+const ONLINE_RECHECK_MS = 120_000;
 /** Round summary stays up this long before the next round starts on its own. */
 const ROUND_BREAK_MS = 45_000;
 
@@ -41,8 +43,11 @@ export async function scheduleNextStep(ctx: MutationCtx, game: Doc<"games">, roo
   const seat = state.round.turnSeat;
   const slot = room.seats[seat];
   if (slot?.kind === "bot" || game.takeover[seat]) {
-    const delay = state.round.phase === "draw" ? BOT_DRAW_DELAY_MS : BOT_PLAY_DELAY_MS;
-    await ctx.scheduler.runAfter(delay, internal.games.botTurn, { gameId: game._id, seat, version });
+    await ctx.scheduler.runAfter(BOT_TURN_DELAY_MS, internal.games.botTurn, {
+      gameId: game._id,
+      seat,
+      version,
+    });
   } else {
     await ctx.scheduler.runAfter(ABSENCE_TIMEOUT_MS, internal.games.checkAbsence, {
       gameId: game._id,
@@ -64,7 +69,8 @@ async function commit(
   const result = applyAction(game.state as GameState, seat as Seat, action);
   if (!result.ok) throw new ConvexError({ ...result.error });
   const version = result.state.version;
-  await ctx.db.patch(game._id, { state: result.state, version, takeover, draft: undefined });
+  await ctx.db.patch(game._id, { state: result.state, version, takeover });
+  await clearDraft(ctx, game._id);
   await ctx.db.insert("gameActions", { gameId: game._id, version, seat, action, byBot });
   await scheduleNextStep(ctx, { ...game, state: result.state, version, takeover }, room);
 }
@@ -92,16 +98,14 @@ export const view = query({
       currentGameId: room.gameId ?? gameId,
       seats,
       view: projectView(game.state as GameState, seat as Seat),
-      draft: draftPreview(game),
     };
   },
 });
 
 /** What the table sees of the current player's unsent melds, or null. */
-function draftPreview(game: Doc<"games">) {
+function draftPreview(game: Doc<"games">, draft: { seat: number; version: number; plays: Play[] }) {
   const state = game.state as GameState;
-  const draft = game.draft;
-  if (!draft || draft.version !== game.version || state.status !== "playing") return null;
+  if (draft.version !== game.version || state.status !== "playing") return null;
   const seat = draft.seat as Seat;
   const team = teamOf(seat);
   const round = state.round;
@@ -129,6 +133,28 @@ function draftPreview(game: Doc<"games">) {
   };
 }
 
+async function clearDraft(ctx: MutationCtx, gameId: Id<"games">) {
+  const existing = await ctx.db
+    .query("drafts")
+    .withIndex("by_game", (q) => q.eq("gameId", gameId))
+    .unique();
+  if (existing) await ctx.db.delete(existing._id);
+}
+
+/** The melds the player on turn is laying down (shown live to the table), or null. */
+export const draft = query({
+  args: { token: v.string(), gameId: v.id("games") },
+  handler: async (ctx, { token, gameId }) => {
+    await requirePlayer(ctx, token);
+    const doc = await ctx.db
+      .query("drafts")
+      .withIndex("by_game", (q) => q.eq("gameId", gameId))
+      .unique();
+    if (!doc) return null;
+    return { seat: doc.seat, team: doc.team, melds: doc.melds, newMeldIds: doc.newMeldIds };
+  },
+});
+
 /** Shares the melds the player is laying down this turn, before sending them. */
 export const setDraft = mutation({
   args: { token: v.string(), gameId: v.id("games"), version: v.number(), plays: v.array(playValidator) },
@@ -144,10 +170,18 @@ export const setDraft = mutation({
     ) {
       return; // stale or not this player's turn: nothing to share
     }
-    const draft = plays.length > 0 ? { seat, version, plays } : undefined;
-    const preview = draft ? draftPreview({ ...game, draft }) : null;
-    if (draft && !preview) return; // never publish an invalid layout
-    await ctx.db.patch(game._id, { draft });
+    // Kept in its own small document: rewriting the big game document on every staged meld made
+    // every player's game view reload.
+    if (plays.length === 0) return clearDraft(ctx, gameId);
+    const preview = draftPreview(game, { seat, version, plays });
+    if (!preview) return; // never publish an invalid layout
+    const existing = await ctx.db
+      .query("drafts")
+      .withIndex("by_game", (q) => q.eq("gameId", gameId))
+      .unique();
+    const doc = { gameId, seat, team: preview.team, melds: preview.melds, newMeldIds: preview.newMeldIds };
+    if (existing) await ctx.db.replace(existing._id, doc);
+    else await ctx.db.insert("drafts", doc);
   },
 });
 
@@ -196,7 +230,11 @@ export const heartbeat = mutation({
   args: { token: v.string(), gameId: v.id("games") },
   handler: async (ctx, { token, gameId }) => {
     const player = await requirePlayer(ctx, token);
+    // A player who was already online can't have been taken over, and their table can't be
+    // paused: skip reading the (large) game document, which most heartbeats did for nothing.
+    const wasOnline = await isOnline(ctx, player._id);
     await touchPresence(ctx, player._id);
+    if (wasOnline) return;
     const { game, room, state } = await loadGame(ctx, gameId);
     const seat = seatOfPlayer(room, player._id);
     if (seat === -1 || (!game.takeover[seat] && !game.paused)) return;
@@ -229,18 +267,42 @@ export const botTurn = internalMutation({
       return;
     }
 
-    const view = projectView(state, seat as Seat);
-    let action = chooseAction(view);
-    if (!applyAction(state, seat as Seat, action).ok) {
-      console.error("Bot chose an illegal action", { gameId, seat, action });
-      action =
-        view.turn.phase === "draw"
-          ? view.stockCount > 0
-            ? { type: "drawFromStock" }
-            : { type: "endRound" }
-          : safeDiscard(view.hand.map((c) => c.id));
+    // The whole turn in one write (draw, then lay down and discard): half the writes, and the
+    // table's views reload once per bot turn instead of twice.
+    let current = state;
+    const actions: Action[] = [];
+    for (let step = 0; step < 4; step++) {
+      if (current.status !== "playing" || current.round.turnSeat !== seat) break;
+      const view = projectView(current, seat as Seat);
+      let action = chooseAction(view);
+      let result = applyAction(current, seat as Seat, action);
+      if (!result.ok) {
+        console.error("Bot chose an illegal action", { gameId, seat, action });
+        action =
+          view.turn.phase === "draw"
+            ? view.stockCount > 0
+              ? { type: "drawFromStock" }
+              : { type: "endRound" }
+            : safeDiscard(view.hand.map((c) => c.id));
+        result = applyAction(current, seat as Seat, action);
+        if (!result.ok) break;
+      }
+      current = result.state;
+      actions.push(action);
     }
-    await commit(ctx, game, room, seat, action, true);
+    if (actions.length === 0) return;
+    await ctx.db.patch(game._id, { state: current, version: current.version });
+    await clearDraft(ctx, game._id);
+    for (const action of actions) {
+      await ctx.db.insert("gameActions", {
+        gameId: game._id,
+        version: current.version,
+        seat,
+        action,
+        byBot: true,
+      });
+    }
+    await scheduleNextStep(ctx, { ...game, state: current, version: current.version }, room);
   },
 });
 
@@ -256,7 +318,7 @@ export const checkAbsence = internalMutation({
 
     if (await isOnline(ctx, slot.playerId)) {
       // Online but thinking: no time pressure, just look again later.
-      await ctx.scheduler.runAfter(ABSENCE_TIMEOUT_MS, internal.games.checkAbsence, {
+      await ctx.scheduler.runAfter(ONLINE_RECHECK_MS, internal.games.checkAbsence, {
         gameId,
         seat,
         version,

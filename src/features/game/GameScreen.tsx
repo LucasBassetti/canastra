@@ -26,6 +26,7 @@ export function GameScreen() {
   const { gameId } = useParams();
   const id = gameId as Id<"games">;
   const data = useQuery(api.games.view, { token: getToken(), gameId: id });
+  const draft = useQuery(api.games.draft, { token: getToken(), gameId: id });
   const navigate = useNavigate();
   useHeartbeat(id);
   useWakeLock();
@@ -50,7 +51,7 @@ export function GameScreen() {
       gameId={id}
       view={data.view as PlayerView}
       seats={withBotNames(data.seats)}
-      draft={data.draft as TableDraft | null}
+      draft={(draft ?? null) as TableDraft | null}
     />
   );
 }
