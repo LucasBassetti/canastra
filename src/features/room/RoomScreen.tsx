@@ -304,7 +304,12 @@ function Lobby({ room }: { room: RoomInfo }) {
         </p>
       )}
 
-      <div className="sticky bottom-0 -mx-5 mt-auto flex flex-col gap-2.5 bg-felt-900/95 px-5 pt-3 pb-[max(10px,env(safe-area-inset-bottom))] shadow-[0_-12px_24px_rgb(0_0_0/0.25)] backdrop-blur">
+      {/*
+        Footer pinned to the bottom edge: it cancels the screen's bottom padding and adds its own
+        (room for the home indicator in the installed app), and fades into the page instead of
+        drawing a box, so it looks the same in the browser and the home-screen app.
+      */}
+      <div className="sticky bottom-0 -mx-5 -mb-[max(24px,env(safe-area-inset-bottom))] mt-auto flex flex-col gap-2.5 bg-linear-to-t from-felt-900 from-70% to-felt-900/0 px-5 pt-8 pb-[max(16px,env(safe-area-inset-bottom))]">
         {room.isHost ? (
           <>
             <p role="status" className="text-center text-[15px] text-white/75 tabular-nums">

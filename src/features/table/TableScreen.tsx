@@ -104,7 +104,6 @@ export function TableScreen({
       disabled: !c.can.confirmTake,
     });
   } else {
-    if (c.can.undo) actions.push({ label: t.actions.undo, onPress: c.undo, icon: "undo" });
     if (c.can.redraw) actions.push({ label: t.actions.redraw, onPress: c.redraw, icon: "redraw" });
     if (c.can.goOut) actions.push({ label: t.actions.goOut, onPress: c.goOut, primary: true });
   }
@@ -174,9 +173,14 @@ export function TableScreen({
           )}
         />
       )}
-      onReorder={(activeId, overId) => {
+      onReorder={(activeId, overId, group) => {
         const ids = hand.cards.map((card) => card.id);
-        if (ids.includes(overId)) hand.reorder(arrayMove(ids, ids.indexOf(activeId), ids.indexOf(overId)));
+        if (!ids.includes(overId)) return;
+        if (group.length <= 1) {
+          hand.reorder(arrayMove(ids, ids.indexOf(activeId), ids.indexOf(overId)));
+          return;
+        }
+        hand.reorder(moveGroup(ids, group, activeId, overId));
       }}
       onDropOnMeld={(meldId, ids) => {
         if (canDrop) c.addCardsToMeld(meldId, ids);
@@ -250,6 +254,7 @@ export function TableScreen({
           members={us}
           melds={ourMelds}
           keepReadable={usKeepsReadable}
+          onUndo={c.can.undo ? c.undo : undefined}
           // Taps add selected cards, or take back a meld staged this turn.
           onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
           fittingMeldIds={c.can.extend ? c.fittingMeldIds : null}
@@ -292,23 +297,54 @@ export function TableScreen({
 
 /** What follows the finger while dragging: the card, with a count when a group moves. */
 function DraggedCards({ cards, overDiscard = false }: { cards: Card[]; overDiscard?: boolean }) {
-  const [first] = cards;
-  if (!first) return null;
+  if (cards.length === 0) return null;
+  // Several cards travel as a tight fan, like a hand of cards picked up together (up to 5
+  // shown); the badge says how many.
+  const shown = cards.slice(0, 5);
+  const mid = (shown.length - 1) / 2;
   return (
     // Over the discard target the card shrinks and tips toward it, as if dropping into the bin.
     <div
-      className={`relative drop-shadow-[0_12px_18px_rgb(0_0_0/0.45)] transition-[scale,rotate,opacity] duration-200 ease-out [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] ${
-        overDiscard ? "scale-[0.62] rotate-[14deg] opacity-90" : "card-pickup rotate-[-4deg]"
+      className={`relative transition-[scale,rotate,opacity] duration-200 ease-out [--hand-card-w:min(66px,calc((100vw-40px)/5.9))] ${
+        overDiscard ? "scale-[0.62] rotate-[14deg] opacity-90" : "card-pickup"
       }`}
     >
-      <PlayingCard card={first} size="hand" selected />
+      <div className="relative flex drop-shadow-[0_14px_20px_rgb(0_0_0/0.5)]">
+        {shown.map((card, i) => (
+          <div
+            key={card.id}
+            className={i === 0 ? "" : "-ml-[calc(var(--hand-card-w)*0.62)]"}
+            style={{
+              rotate: `${(i - mid) * 5 - (shown.length === 1 ? 4 : 0)}deg`,
+              translate: `0 ${Math.abs(i - mid) * 3}px`,
+              transformOrigin: "50% 120%",
+            }}
+          >
+            <PlayingCard card={card} size="hand" selected />
+          </div>
+        ))}
+      </div>
       {cards.length > 1 && (
-        <span className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full bg-turn text-[15px] font-extrabold text-ink-black">
+        <span className="absolute -top-3 -right-3 grid size-8 place-items-center rounded-full border-2 border-felt-950 bg-turn text-[16px] font-extrabold text-ink-black shadow-[0_2px_6px_rgb(0_0_0/0.4)]">
           {cards.length}
         </span>
       )}
     </div>
   );
+}
+
+/**
+ * Moves the cards of `group` together to where `activeId` was dropped (next to `overId`),
+ * keeping their order: dropping right of where they started puts them after the target card,
+ * left of it puts them before.
+ */
+export function moveGroup(ids: CardId[], group: CardId[], activeId: CardId, overId: CardId): CardId[] {
+  const moving = ids.filter((id) => group.includes(id));
+  if (moving.includes(overId)) return ids;
+  const rest = ids.filter((id) => !group.includes(id));
+  const after = ids.indexOf(overId) > ids.indexOf(activeId);
+  const at = rest.indexOf(overId) + (after ? 1 : 0);
+  return [...rest.slice(0, at), ...moving, ...rest.slice(at)];
 }
 
 /** Opening points laid down this turn: yellow while short, green with a check once reached. */

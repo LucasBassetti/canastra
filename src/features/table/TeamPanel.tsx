@@ -21,6 +21,8 @@ type TeamPanelProps = {
   onNewMeld?: () => void;
   /** Melds (and the new-meld slot) accept cards dragged from the hand. */
   droppable?: boolean;
+  /** Takes back the last play staged this turn (shown only when there's one). */
+  onUndo?: () => void;
   /**
    * Keep cards readable (COMFORT_CARD wide) when room allows. Only one side gets it, the one
    * with fewer cards on the table, so the two reservations never push the hand off screen.
@@ -50,6 +52,7 @@ export function TeamPanel({
   onNewMeld,
   droppable = false,
   keepReadable = false,
+  onUndo,
 }: TeamPanelProps) {
   const slotDrop = useDropTarget(DROP_NEW_MELD, droppable && onNewMeld !== undefined);
   const styles = SIDE_STYLES[side];
@@ -98,7 +101,7 @@ export function TeamPanel({
   // Share of the height = what this panel needs at full card size (header + its rows of melds).
   // Both panels use the same rule, so when space is short they shrink by the same proportion
   // and end up with similar card sizes instead of one side getting tiny cards.
-  const HEADER_ROOM = 56;
+  const HEADER_ROOM = 64; // header row + the gap above the melds
   const EMPTY_ROOM = 28;
   const weight =
     HEADER_ROOM +
@@ -139,10 +142,34 @@ export function TeamPanel({
             <MemberChip key={m.seat} seat={m} />
           ))}
         </div>
+        {onUndo && (
+          // Undo sits with the melds it takes back, out of the way of the table's middle.
+          <button
+            type="button"
+            onClick={onUndo}
+            aria-label={t.actions.undo}
+            title={t.actions.undo}
+            className="discard-appear grid size-10 shrink-0 place-items-center rounded-full bg-felt-950/70 text-white shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.25)] transition-[scale] duration-150 active:scale-[0.96]"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
+          </button>
+        )}
       </header>
-      <div ref={area} className="min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-1">
+      <div ref={area} className="min-h-0 flex-1 overflow-y-auto px-1.5 pt-2.5 pb-1.5">
         <div className="flex flex-wrap content-start justify-center gap-x-1.5 gap-y-2">
-          {melds.length === 0 && (
+          {melds.length === 0 && !onNewMeld && (
             <p className="py-1 text-center text-[16px] text-white/70">{t.table.noMeldsYet}</p>
           )}
           {melds.map((meld) => (
