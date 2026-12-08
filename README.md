@@ -57,6 +57,6 @@ Backend (Convex production):
 npx convex deploy
 ```
 
-Frontend (Vercel, free plan): the project builds with `pnpm build` and needs one environment variable, `VITE_CONVEX_URL`, set to the production Convex URL (`https://perfect-giraffe-0.convex.cloud`). It is a public URL, not a secret. Backend changes are deployed separately with `pnpm deploy:backend`.
+Frontend (Vercel, free plan): the project builds with `pnpm build`. Production builds read the backend URL from `.env.production` (`VITE_CONVEX_PROD_URL=https://wandering-gopher-65.convex.cloud`, team `lblabs`, project `canastra-85012`), so no dashboard variable is needed. It is a public URL, not a secret.
 
 `public/_redirects` covers Cloudflare Pages / Netlify if you prefer those (build command `pnpm build`, output `dist`, env `VITE_CONVEX_URL=https://<prod>.convex.cloud`).
