@@ -1,4 +1,6 @@
 .env*
+# Public production backend URL; production builds need it (see src/main.tsx).
+!.env.production
 .context
 .convex
 node_modules
