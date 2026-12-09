@@ -81,6 +81,19 @@ describe("analyzeTake", () => {
     }
   });
 
+  it("uses the pile's ace even when the hand holds the other copy of it", () => {
+    // Hand A♣ Q♣ K♣ and the pile's A♣: Q♣ K♣ + the pile's A♣ is a clean run. Reaching 120:
+    // Q♣ K♣ A♣ (35) · 5♠ 6♠ 7♠ 8♠ (25) · J♦ Q♦ JK (40) · 5♥ 2♥ 7♥ (20).
+    const state = setupGame({
+      hands: { 1: "S2 S5 S6 S7 S8 H2 H5 H7 CA CQ CK D2 DJ DQ JK" },
+      pile: "D9 S3 H9 CA",
+    });
+    state.round.openingMinimum.B = 120;
+    const r = analyzeTake(projectView(state, 1));
+    expect(r.kind).toBe("fits");
+    if (r.kind === "fits") expect(r.plays.flatMap((p) => p.cardIds)).toContain("CAb");
+  });
+
   it("suggests an opening when the hand reaches the minimum", () => {
     const r = analyze({ hands: { 1: "H4 H5 SJ SQ SK SA D9 D10 DJ C3 C8" }, pile: "H6" });
     expect(r.kind).toBe("fits");
