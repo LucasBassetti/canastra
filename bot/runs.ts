@@ -52,9 +52,14 @@ function cleanRunsForSuit(cards: Card[], _suit: Suit): Card[][] {
   let best: Card[][] = [];
   let bestCount = -1;
 
-  // Try every way of placing up to two aces at the low/high end.
+  // Try every way of placing up to two aces at the low/high end (with two copies of the ace,
+  // either one can be the high one).
   const modes: Array<Array<1 | 14>> =
-    aces.length === 0 ? [[]] : aces.length === 1 ? [[1], [14]] : [[1, 14], [1], [14]];
+    aces.length === 0 ? [[]] : aces.length === 1 ? [[1], [14]] : [[1, 14], [14, 1], [1], [14]];
+  // The card listed first (the pile's top, when callers pass it first) wins ties, so a run that
+  // could use either copy of a card uses that one.
+  const first = cards[0];
+  let bestHasFirst = false;
   for (const mode of modes) {
     const byPosition = new Map<number, Card>();
     for (const card of others) {
@@ -81,9 +86,11 @@ function cleanRunsForSuit(cards: Card[], _suit: Suit): Card[][] {
       return m !== null && !isDirty(m);
     });
     const count = valid.reduce((n, r) => n + r.length, 0);
-    if (count > bestCount) {
+    const hasFirst = first !== undefined && valid.some((r) => r.includes(first));
+    if (count > bestCount || (count === bestCount && hasFirst && !bestHasFirst)) {
       best = valid;
       bestCount = count;
+      bestHasFirst = hasFirst;
     }
   }
   return best;
