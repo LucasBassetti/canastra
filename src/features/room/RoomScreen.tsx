@@ -7,6 +7,7 @@ import { errorMessage } from "../../lib/errors";
 import { isIOS, isStandalone } from "../../lib/installPrompt";
 import { getSavedName, getToken } from "../../lib/session";
 import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { Screen } from "../../ui/Screen";
 import { NameForm } from "../home/HomeScreen";
@@ -206,14 +207,23 @@ function Lobby({ room }: { room: RoomInfo }) {
   const navigate = useNavigate();
   const token = getToken();
   const code = room.code;
-  const takeSeat = useMutation(api.rooms.takeSeat);
+  const moveSeat = useMutation(api.rooms.moveSeat);
+  const removePlayer = useMutation(api.rooms.removePlayer);
   const setBot = useMutation(api.rooms.setBot);
   const fillWithBots = useMutation(api.rooms.fillWithBots);
   const start = useMutation(api.rooms.start);
   const leave = useMutation(api.rooms.leave);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Seat whose occupant is being moved: the other seats then offer "Mover pra cá".
+  const [moving, setMoving] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
   const seats = room.seats as SeatInfo[];
+  const movingInfo = moving === null ? undefined : seats[moving];
+  // The person left (or was moved by the host) meanwhile: stop.
+  useEffect(() => {
+    if (moving !== null && movingInfo?.kind !== "human") setMoving(null);
+  }, [moving, movingInfo]);
 
   const run = (p: Promise<unknown>) => p.catch((err) => setError(errorMessage(err)));
   const url = `${window.location.origin}/sala/${code}`;
@@ -227,8 +237,54 @@ function Lobby({ room }: { room: RoomInfo }) {
       setTimeout(() => setCopied(false), 2500);
     });
 
+  const nameOf = (info: SeatInfo) => (info.isMe ? t.room.you : (info.name ?? ""));
+  // A guest moves only to a seat without a person; the host can swap anyone.
+  const canMoveTo = (seat: number) => room.isHost || seats[seat]?.kind !== "human";
+  const moveTo = (to: number) => {
+    if (moving === null) return;
+    const from = moving;
+    setMoving(null);
+    void run(moveSeat({ token, code, from, to }));
+  };
+
   const seatActions = (seat: number, info: SeatInfo) => {
-    if (!room.isHost || info.kind === "human") return null;
+    if (moving !== null) {
+      if (seat === moving)
+        return (
+          <SeatButton label={t.actions.cancel} aria={t.actions.cancel} onPress={() => setMoving(null)} />
+        );
+      if (!canMoveTo(seat)) return null;
+      return (
+        <SeatButton
+          strong
+          label={t.room.moveHere}
+          aria={t.room.moveHereLabel(movingInfo?.isMe ? t.room.you : (movingInfo?.name ?? ""))}
+          onPress={() => moveTo(seat)}
+        />
+      );
+    }
+    if (info.kind === "human") {
+      if (info.isMe)
+        return <SeatButton label={t.room.move} aria={t.room.moveMeLabel} onPress={() => setMoving(seat)} />;
+      if (!room.isHost) return null;
+      return (
+        <>
+          <SeatButton
+            label={t.room.move}
+            aria={t.room.moveLabel(nameOf(info))}
+            onPress={() => setMoving(seat)}
+          />
+          {!info.isHost && (
+            <SeatButton
+              label={t.room.remove}
+              aria={t.room.removeLabel(nameOf(info))}
+              onPress={() => setRemoving(seat)}
+            />
+          )}
+        </>
+      );
+    }
+    if (!room.isHost) return null;
     return info.kind === "empty" ? (
       <SeatButton
         label={`+ ${t.room.addBot}`}
@@ -243,7 +299,8 @@ function Lobby({ room }: { room: RoomInfo }) {
       />
     );
   };
-  const sit = (seat: number) => run(takeSeat({ token, code, seat }));
+  const sit = (seat: number) => run(moveSeat({ token, code, from: room.mySeat, to: seat }));
+  const removingInfo = removing === null ? undefined : seats[removing];
 
   return (
     <Screen dense>
@@ -296,7 +353,41 @@ function Lobby({ room }: { room: RoomInfo }) {
         </button>
       </div>
 
-      <TeamSeats seats={seats} viewerSeat={room.mySeat} actions={seatActions} onSit={sit} />
+      {moving !== null && (
+        <p role="status" className="text-center text-[17px] font-semibold text-balance">
+          {movingInfo?.isMe ? t.room.moveMeHint : t.room.moveHint(movingInfo?.name ?? "")}
+        </p>
+      )}
+
+      <TeamSeats
+        seats={seats}
+        viewerSeat={room.mySeat}
+        actions={seatActions}
+        onSit={moving === null ? sit : undefined}
+        selectedSeat={moving ?? undefined}
+      />
+
+      <Dialog open={removing !== null} onClose={() => setRemoving(null)} labelledBy="remove-title">
+        <h2 id="remove-title" className="text-center text-[24px] font-extrabold text-balance">
+          {t.room.removeTitle(removingInfo?.name ?? "")}
+        </h2>
+        <p className="mt-2 text-center text-[18px] text-balance text-white/80">
+          {t.room.removeBody(removingInfo?.name ?? "")}
+        </p>
+        <div className="mt-5 flex flex-col gap-2">
+          <Button
+            onClick={() => {
+              if (removing !== null) void run(removePlayer({ token, code, seat: removing }));
+              setRemoving(null);
+            }}
+          >
+            {t.room.removeConfirm}
+          </Button>
+          <Button variant="secondary" onClick={() => setRemoving(null)}>
+            {t.actions.cancel}
+          </Button>
+        </div>
+      </Dialog>
 
       {error && (
         <p role="alert" className="text-center text-[17px] font-semibold text-[#ffb4b4]">
@@ -331,13 +422,26 @@ function Lobby({ room }: { room: RoomInfo }) {
   );
 }
 
-function SeatButton({ label, aria, onPress }: { label: string; aria: string; onPress: () => void }) {
+function SeatButton({
+  label,
+  aria,
+  onPress,
+  strong = false,
+}: {
+  label: string;
+  aria: string;
+  onPress: () => void;
+  /** The one action that matters right now (moving someone: where to). */
+  strong?: boolean;
+}) {
   return (
     <button
       type="button"
       aria-label={aria}
       onClick={onPress}
-      className="min-h-[36px] rounded-full bg-white/12 px-3 text-[14px] font-semibold shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)]"
+      className={`min-h-[36px] rounded-full px-3 text-[14px] font-semibold whitespace-nowrap transition-[scale] duration-150 active:scale-[0.96] ${
+        strong ? "bg-turn text-ink-black" : "bg-white/12 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)]"
+      }`}
     >
       {label}
     </button>
@@ -356,9 +460,12 @@ function TeamSeats({
   titles = [t.table.us, t.table.them],
   actions,
   onSit,
+  selectedSeat,
   compact = false,
 }: {
   seats: SeatInfo[];
+  /** The seat whose occupant is being moved: outlined. */
+  selectedSeat?: number;
   /** Read-only overview: both teams side by side, names only. */
   compact?: boolean;
   viewerSeat: number;
@@ -394,6 +501,7 @@ function TeamSeats({
                 tone={team.tone}
                 role={seat === viewerSeat ? "self" : team.tone === "us" ? "partner" : "rival"}
                 compact={compact}
+                selected={seat === selectedSeat}
                 actions={actions?.(seat, seats[seat] as SeatInfo)}
                 onSit={onSit && seat !== viewerSeat && isOpen(seats[seat]) ? () => onSit(seat) : undefined}
               />
@@ -411,9 +519,11 @@ function SeatRow({
   role,
   actions,
   onSit,
+  selected = false,
   compact = false,
 }: {
   info: SeatInfo;
+  selected?: boolean;
   compact?: boolean;
   tone: "us" | "them";
   role: "self" | "partner" | "rival";
@@ -434,7 +544,9 @@ function SeatRow({
     : [roleLabel, info.isHost ? t.room.hostTag : null].filter(Boolean).join(" · ");
   return (
     <li
-      className={`flex items-center rounded-xl px-1.5 py-1 ${compact ? "min-h-[44px] gap-2" : "min-h-[52px] gap-3"}`}
+      className={`flex items-center rounded-xl px-1.5 py-1 ${compact ? "min-h-[44px] gap-2" : "min-h-[52px] gap-3"} ${
+        selected ? "bg-white/10 shadow-[inset_0_0_0_2px_var(--color-turn)]" : ""
+      }`}
     >
       <span
         aria-hidden="true"
