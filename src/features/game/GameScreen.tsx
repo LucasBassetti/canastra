@@ -53,6 +53,7 @@ export function GameScreen() {
   return (
     <GameTable
       gameId={id}
+      roomCode={data.roomCode}
       view={view}
       seats={withBotNames(data.seats)}
       draft={(draft ?? null) as TableDraft | null}
@@ -68,11 +69,13 @@ function withBotNames(seats: SeatMeta[]): SeatMeta[] {
 
 function GameTable({
   gameId,
+  roomCode,
   view,
   seats,
   draft,
 }: {
   gameId: Id<"games">;
+  roomCode: string;
   view: PlayerView;
   seats: SeatMeta[];
   draft: TableDraft | null;
@@ -154,7 +157,8 @@ function GameTable({
         <h2 id="menu-title" className="text-center text-[24px] font-extrabold">
           {t.table.round(view.roundNumber)}
         </h2>
-        <div className="mt-5 flex flex-col gap-2">
+        <RoomCodeCard code={roomCode} />
+        <div className="mt-4 flex flex-col gap-2">
           <Button variant="secondary" onClick={() => setMenuOpen(false)}>
             {t.table.closeMenu}
           </Button>
@@ -168,5 +172,30 @@ function GameTable({
         </div>
       </Dialog>
     </>
+  );
+}
+
+/** The table's code, so someone can be invited mid-game (they take a bot's seat). */
+function RoomCodeCard({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    void navigator.clipboard?.writeText(`${window.location.origin}/sala/${code}`).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    });
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-felt-950/60 py-2.5 ps-4 pe-2.5">
+      <p className="flex flex-col leading-tight">
+        <span className="text-[15px] text-white/70">{t.room.codeIs}</span>
+        <span className="text-[28px] font-extrabold tracking-[0.16em]">{code}</span>
+      </p>
+      <button
+        type="button"
+        onClick={copy}
+        className="min-h-[48px] rounded-xl bg-white/10 px-4 text-[16px] font-bold whitespace-nowrap shadow-[inset_0_0_0_2px_rgb(255_255_255/0.25)] transition-[scale] duration-150 active:scale-[0.96]"
+      >
+        <span aria-live="polite">{copied ? t.room.copied : t.room.copyLinkShort}</span>
+      </button>
+    </div>
   );
 }

@@ -294,6 +294,59 @@ describe("choosing a side", () => {
   });
 });
 
+describe("arranging seats in the lobby", () => {
+  const TOKEN_3 = "token-third-000000003";
+  async function hostAndGuest() {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Ana" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    await t.mutation(api.players.upsert, { token: TOKEN_3, name: "Caio" });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 2 });
+    return { t, code };
+  }
+  const names = async (t: ReturnType<typeof convexTest>, code: string) =>
+    (await t.query(api.rooms.get, { token: TOKEN, code }))!.seats.map((s) => s.name ?? s.kind);
+
+  it("the host swaps two people", async () => {
+    const { t, code } = await hostAndGuest();
+    await t.mutation(api.rooms.moveSeat, { token: TOKEN, code, from: 2, to: 1 });
+    expect(await names(t, code)).toEqual(["Ana", "Beto", "empty", "empty"]);
+    // The host moves too, swapping with a person.
+    await t.mutation(api.rooms.moveSeat, { token: TOKEN, code, from: 0, to: 1 });
+    expect(await names(t, code)).toEqual(["Beto", "Ana", "empty", "empty"]);
+    expect((await t.query(api.rooms.get, { token: TOKEN, code }))?.isHost).toBe(true);
+  });
+
+  it("a guest moves only themselves, and only to a seat without a person", async () => {
+    const { t, code } = await hostAndGuest();
+    await t.mutation(api.rooms.join, { token: TOKEN_3, code, seat: 1 });
+    await t.mutation(api.rooms.moveSeat, { token: TOKEN_2, code, from: 2, to: 3 });
+    expect(await names(t, code)).toEqual(["Ana", "Caio", "empty", "Beto"]);
+    await expect(t.mutation(api.rooms.moveSeat, { token: TOKEN_2, code, from: 3, to: 0 })).rejects.toThrow(
+      /SEAT_TAKEN/,
+    );
+    await expect(t.mutation(api.rooms.moveSeat, { token: TOKEN_2, code, from: 1, to: 2 })).rejects.toThrow(
+      /HOST_ONLY/,
+    );
+  });
+
+  it("the host removes a person, who can come back", async () => {
+    const { t, code } = await hostAndGuest();
+    await expect(t.mutation(api.rooms.removePlayer, { token: TOKEN_2, code, seat: 0 })).rejects.toThrow(
+      /HOST_ONLY/,
+    );
+    await t.mutation(api.rooms.removePlayer, { token: TOKEN, code, seat: 2 });
+    expect(await names(t, code)).toEqual(["Ana", "empty", "empty", "empty"]);
+    expect((await t.query(api.rooms.get, { token: TOKEN_2, code }))?.mySeat).toBe(-1);
+    // The host's own seat isn't removable (leaving is how the host goes).
+    await t.mutation(api.rooms.removePlayer, { token: TOKEN, code, seat: 0 });
+    expect(await names(t, code)).toEqual(["Ana", "empty", "empty", "empty"]);
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code });
+    expect((await t.query(api.rooms.get, { token: TOKEN_2, code }))?.mySeat).toBe(2);
+  });
+});
+
 describe("live drafts", () => {
   async function humanToPlay() {
     const { t, gameId } = await setupRoomWithBots();

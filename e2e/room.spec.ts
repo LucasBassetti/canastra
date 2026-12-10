@@ -85,8 +85,10 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await expect(guest.getByRole("region", { name: "Sua mão" })).toBeVisible();
   await expect(host.locator("section[aria-labelledby='team-us']").getByText("Teste Beto")).toBeVisible();
 
-  // The menu offers a reload and a way to open another table from a pasted link.
+  // The menu shows the table's code, offers a reload and a way to open another table.
   await guest.getByRole("button", { name: "Menu" }).click();
+  const code = url.slice(-4);
+  await expect(guest.getByRole("dialog").getByText(code, { exact: true })).toBeVisible();
   await expect(guest.getByRole("button", { name: "Recarregar a página" })).toBeVisible();
   await guest.getByLabel("Link ou código da sala").fill(`Entre por este link: ${url}`);
   await guest.screenshot({ path: ".context/screenshots/menu-390.png" });
@@ -110,4 +112,49 @@ test("a device with a saved name the server doesn't know registers itself again"
   await expect(page).toHaveURL(/\/sala\/[A-Z]{4}$/);
   await expect(page.getByText("Você")).toBeVisible();
   await ctx.close();
+});
+
+test("people change seats, and the host arranges and removes them", async ({ browser }) => {
+  const hostCtx = await browser.newContext(phone);
+  const host = await hostCtx.newPage();
+  await host.goto("/");
+  await host.getByLabel("Como você se chama?").fill("Teste Ana");
+  await host.getByRole("button", { name: "Continuar" }).click();
+  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
+
+  const guestCtx = await browser.newContext(phone);
+  const guest = await guestCtx.newPage();
+  await guest.goto(host.url());
+  await guest.getByLabel("Como você se chama?").fill("Teste Beto");
+  await guest.getByRole("button", { name: "Continuar" }).click();
+  await guest.getByRole("button", { name: /Jogar com Teste Ana/ }).click();
+  const us = (page: typeof host) => page.getByRole("region", { name: "Nós" });
+  const them = (page: typeof host) => page.getByRole("region", { name: "Eles" });
+  await expect(us(host).getByText("Teste Beto")).toBeVisible();
+
+  // The guest moves to the rival team on their own.
+  await guest.getByRole("button", { name: "Mudar de lugar" }).click();
+  await expect(guest.getByText("Toque em Mover pra cá no lugar que você quer")).toBeVisible();
+  await guest.screenshot({ path: ".context/screenshots/lobby-moving-self-390.png" });
+  await them(guest).getByRole("button", { name: "Mover Você pra este lugar" }).first().click();
+  await expect(them(host).getByText("Teste Beto")).toBeVisible();
+
+  // The host brings them back as partner.
+  await host.getByRole("button", { name: "Mudar Teste Beto de lugar" }).click();
+  await host.screenshot({ path: ".context/screenshots/lobby-moving-other-390.png" });
+  await us(host).getByRole("button", { name: "Mover Teste Beto pra este lugar" }).last().click();
+  await expect(us(host).getByText("Teste Beto")).toBeVisible();
+  await expect(us(guest).getByText("Teste Ana")).toBeVisible();
+
+  // The host removes them, after confirming; the guest can pick a side again.
+  await host.getByRole("button", { name: "Tirar Teste Beto da mesa" }).click();
+  await expect(host.getByRole("heading", { name: "Tirar Teste Beto da mesa?" })).toBeVisible();
+  await host.screenshot({ path: ".context/screenshots/lobby-remove-390.png" });
+  await host.getByRole("button", { name: "Tirar da mesa" }).click();
+  await expect(host.getByText("Teste Beto")).toBeHidden();
+  await expect(guest.getByRole("heading", { name: "Teste Ana te chamou pra jogar" })).toBeVisible();
+
+  await hostCtx.close();
+  await guestCtx.close();
 });
