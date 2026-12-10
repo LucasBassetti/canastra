@@ -118,6 +118,18 @@ export const replaceBot = mutation({
   },
 });
 
+type Slot = Doc<"rooms">["seats"][number];
+const isSeatIndex = (n: number) => Number.isInteger(n) && n >= 0 && n < 4;
+
+/** Swaps what's in two seats (a person, a bot or nothing), so nobody is lost along the way. */
+function swapped(seats: Slot[], from: number, to: number): Slot[] {
+  const next = [...seats];
+  next[from] = seats[to] as Slot;
+  next[to] = seats[from] as Slot;
+  return next;
+}
+
+/** Older app versions: the viewer moves to an open seat (a bot there takes the old one). */
 export const takeSeat = mutation({
   args: { token: v.string(), code: v.string(), seat: v.number() },
   handler: async (ctx, { token, code, seat }) => {
@@ -127,11 +139,44 @@ export const takeSeat = mutation({
     const current = seatOfPlayer(room, player._id);
     if (current === -1) throw new ConvexError({ code: "NOT_SEATED" });
     if (!isOpenSeat(room.seats[seat])) throw new ConvexError({ code: "SEAT_TAKEN" });
+    await ctx.db.patch(room._id, { seats: swapped(room.seats, current, seat) });
+  },
+});
+
+/**
+ * Lobby: moves what's in seat `from` to seat `to`, swapping the two. Anyone moves themselves
+ * to a seat without a person; the host arranges everyone, people included.
+ */
+export const moveSeat = mutation({
+  args: { token: v.string(), code: v.string(), from: v.number(), to: v.number() },
+  handler: async (ctx, { token, code, from, to }) => {
+    const player = await requirePlayer(ctx, token);
+    const room = await roomByCode(ctx, code);
+    requireLobby(room);
+    if (!isSeatIndex(from) || !isSeatIndex(to) || from === to) return;
+    const mine = seatOfPlayer(room, player._id);
+    if (mine === -1) throw new ConvexError({ code: "NOT_SEATED" });
+    if (room.hostPlayerId !== player._id) {
+      if (from !== mine) throw new ConvexError({ code: "HOST_ONLY" });
+      if (!isOpenSeat(room.seats[to])) throw new ConvexError({ code: "SEAT_TAKEN" });
+    }
+    await ctx.db.patch(room._id, { seats: swapped(room.seats, from, to) });
+  },
+});
+
+/** Lobby, host only: takes a person off the table. They can sit again from the link. */
+export const removePlayer = mutation({
+  args: { token: v.string(), code: v.string(), seat: v.number() },
+  handler: async (ctx, { token, code, seat }) => {
+    const player = await requirePlayer(ctx, token);
+    const room = await roomByCode(ctx, code);
+    requireHost(room, player);
+    requireLobby(room);
+    const slot = room.seats[seat];
+    // The host leaves with "Sair da mesa", never by removing themselves.
+    if (slot?.kind !== "human" || slot.playerId === room.hostPlayerId) return;
     const seats = [...room.seats];
-    const displaced = seats[seat] as Doc<"rooms">["seats"][number];
-    seats[seat] = seats[current] as Doc<"rooms">["seats"][number];
-    // A bot in the chosen seat swaps into the one left behind, so the table stays full.
-    seats[current] = displaced.kind === "bot" ? displaced : { kind: "empty" };
+    seats[seat] = { kind: "empty" };
     await ctx.db.patch(room._id, { seats });
   },
 });
