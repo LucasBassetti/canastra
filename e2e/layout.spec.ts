@@ -245,6 +245,28 @@ test("a discard that fits the hand gets the pile cue instead of the stock", asyn
   await expect(page.getByRole("img", { name: "Pra abrir: 100 de 100 pontos" })).toBeVisible();
 });
 
+for (const width of [390, 360]) {
+  test(`a take can be cancelled, back to drawing with the pile cue (${width}px)`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+    await page.goto("/dev/mesa?lixo");
+    await page.getByRole("button", { name: /^Pegar o lixo, / }).click();
+    // "Cancelar" is spelled out next to the big button, both on one row.
+    const cancel = page.getByRole("button", { name: "Cancelar", exact: true });
+    await expect(cancel).toHaveText("Cancelar");
+    const take = page.getByRole("button", { name: "Pegar o lixo", exact: true });
+    const [c, tk] = [(await cancel.boundingBox())!, (await take.boundingBox())!];
+    expect(Math.abs(c.y - tk.y)).toBeLessThan(2);
+    expect(tk.x + tk.width).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `.context/screenshots/take-cancel-${width}.png` });
+
+    await cancel.click();
+    await expect(page.locator(".pile-cue")).toHaveCount(1);
+    await expect(page.getByText(/^Pegar · \d+/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Comprar do monte/ })).toBeEnabled();
+    await expect(take).toBeHidden();
+  });
+}
+
 for (const width of [402, 360]) {
   test(`taking the pile shows the points and a full-width button (${width}px)`, async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
