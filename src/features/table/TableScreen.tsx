@@ -95,7 +95,8 @@ export function TableScreen({
   const a = c.takeAnalysis;
   const actions: StatusAction[] = [];
   if (c.taking) {
-    actions.push({ label: t.actions.cancel, onPress: c.cancelTake, icon: "close" });
+    // Labeled, not just an ✕: backing out of a take (and drawing instead) must be easy to find.
+    actions.push({ label: t.actions.cancel, onPress: c.cancelTake, icon: "close", labeled: true });
     // Always shown while taking, so the button doesn't jump in and out; greyed until the take is legal.
     actions.push({
       label: t.actions.confirmTake,

@@ -13,6 +13,8 @@ export type StatusAction = {
   primary?: boolean;
   disabled?: boolean;
   icon?: "undo" | "close" | "redraw" | "plus";
+  /** Keep the label next to the icon even beside a primary action (a way back people must find). */
+  labeled?: boolean;
 };
 
 type CenterStripProps = {
@@ -207,15 +209,16 @@ export function CenterStrip(props: CenterStripProps) {
 }
 
 /**
- * Status buttons. With two, the secondary one shrinks to an icon; its name stays available to
- * screen readers.
+ * Status buttons. With two, the secondary one shrinks to an icon (unless `labeled`); its name
+ * stays available to screen readers.
  */
 function ActionRow({ actions }: { actions: StatusAction[] }) {
   const crowded = actions.length > 1;
   return (
     <div className="flex w-full items-center justify-center gap-2">
       {actions.map((a) => {
-        const iconOnly = crowded && !a.primary && a.icon !== undefined;
+        const iconOnly = crowded && !a.primary && a.icon !== undefined && !a.labeled;
+        const boxed = crowded && !a.primary && a.labeled;
         return (
           <button
             key={a.label}
@@ -233,7 +236,9 @@ function ActionRow({ actions }: { actions: StatusAction[] }) {
                   }`
                 : iconOnly
                   ? "size-12 shrink-0 rounded-xl bg-white/10 text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]"
-                  : "h-9 shrink-0 rounded-lg px-2 text-[14px] font-semibold text-white/75 underline underline-offset-4"
+                  : boxed
+                    ? "h-12 shrink-0 rounded-xl bg-white/10 ps-3 pe-4 text-[17px] font-bold text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.22)]"
+                    : "h-9 shrink-0 rounded-lg px-2 text-[14px] font-semibold text-white/75 underline underline-offset-4"
             }`}
           >
             {a.icon && <ActionIcon icon={a.icon} />}
