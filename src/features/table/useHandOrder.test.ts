@@ -29,6 +29,28 @@ describe("useHandOrder", () => {
     expect(names(result.current.cards)).toBe("H3 H7 D5 S9");
   });
 
+  it("after a drag, a batch of new cards (the discard pile) lands in rank order within each suit", () => {
+    const used = new Set<string>();
+    const start = cardsOf("S3 S9 H5", used);
+    const { result, rerender } = renderHook(({ hand }) => useHandOrder(hand, 1), {
+      initialProps: { hand: start },
+    });
+    act(() => result.current.reorder(["H5a", "S3a", "S9a"]));
+    rerender({ hand: [...start, ...cardsOf("S7 HK S5 H2", used)] });
+    expect(names(result.current.cards)).toBe("H2 H5 HK S3 S5 S7 S9");
+  });
+
+  it("an Ace that joins a King lands after it, even in a dragged hand", () => {
+    const used = new Set<string>();
+    const start = cardsOf("HQ HK D4", used);
+    const { result, rerender } = renderHook(({ hand }) => useHandOrder(hand, 1), {
+      initialProps: { hand: start },
+    });
+    act(() => result.current.reorder(["D4a", "HQa", "HKa"]));
+    rerender({ hand: [...start, ...cardsOf("HA", used)] });
+    expect(names(result.current.cards)).toBe("D4 HQ HK HA");
+  });
+
   it("goes back to the sorted order on a new round", () => {
     const hand = cardsOf("D5 S9 H3");
     const { result, rerender } = renderHook(({ round }) => useHandOrder(hand, round), {
