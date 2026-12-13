@@ -154,3 +154,33 @@ export function naturalExtensions(meld: Meld, hand: readonly Card[]): Card[] {
   }
   return added;
 }
+
+const gap = (a: Card, b: Card) => {
+  let best = Number.POSITIVE_INFINITY;
+  for (const p of positionsOf(a)) for (const q of positionsOf(b)) best = Math.min(best, Math.abs(p - q));
+  return best;
+};
+
+/**
+ * Hand cards that let `card` join a clean meld and keep it clean: none when it fits an end on
+ * its own, the cards that bridge the gap otherwise (3-7♥ + 9♥ needs the 8♥). Null if it can't.
+ */
+export function cardsToJoin(meld: Meld, card: Card, hand: readonly Card[]): Card[] | null {
+  if (isDirty(meld) || meld.suit !== card.suit || card.rank === "JOKER") return null;
+  const base = meld.slots.map((s) => s.card);
+  const staysClean = (cards: Card[]) => {
+    const arrangement = arrangeMeld([...base, ...cards]);
+    return arrangement !== null && !isDirty(arrangement);
+  };
+  if (staysClean([card])) return [];
+  const reachable = naturalExtensions(meld, [card, ...hand]);
+  if (!reachable.includes(card)) return null;
+  // Closest cards first: the ones between the meld's end and `card`.
+  const bridge = reachable.filter((c) => c !== card).sort((a, b) => gap(a, card) - gap(b, card));
+  const chosen: Card[] = [];
+  for (const c of bridge) {
+    chosen.push(c);
+    if (staysClean([...chosen, card])) return chosen;
+  }
+  return null;
+}
