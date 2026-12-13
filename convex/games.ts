@@ -42,12 +42,15 @@ export async function scheduleNextStep(ctx: MutationCtx, game: Doc<"games">, roo
   const state = readState(game);
   const version = game.version;
 
+  // Only the action that ends a round (or the game) gets here in these states, so each end
+  // counts once.
   if (state.status === "gameOver") {
     await ctx.db.patch(room._id, { status: "finished" });
-    await recordPlay(ctx, peopleAt(room), false);
+    await recordPlay(ctx, peopleAt(room), { roundEnded: true, completed: true });
     return;
   }
   if (state.status === "roundOver") {
+    await recordPlay(ctx, peopleAt(room), { roundEnded: true });
     await ctx.scheduler.runAfter(ROUND_BREAK_MS, internal.games.autoNextRound, { gameId: game._id, version });
     return;
   }

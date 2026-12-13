@@ -58,17 +58,24 @@ export const peopleAt = (room: Doc<"rooms">): Id<"players">[] =>
   room.seats.flatMap((slot) => (slot.kind === "human" ? [slot.playerId] : []));
 
 /**
- * Player stats: stamps when these people last played and, for a game that is starting (or that
- * they join), counts it. One small write per person, once per game.
+ * Player stats, one small write per person: `started` counts a game they sit down to,
+ * `roundEnded` a round that just ended, `completed` a game that reached the end. Every call
+ * stamps when they last played.
  */
-export async function recordPlay(ctx: MutationCtx, players: Id<"players">[], startsGame: boolean) {
+export async function recordPlay(
+  ctx: MutationCtx,
+  players: Id<"players">[],
+  event: { started?: boolean; roundEnded?: boolean; completed?: boolean },
+) {
   const now = Date.now();
   for (const id of players) {
     const player = await ctx.db.get(id);
     if (!player) continue;
     await ctx.db.patch(id, {
       lastPlayedAt: now,
-      ...(startsGame ? { gamesPlayed: (player.gamesPlayed ?? 0) + 1 } : {}),
+      ...(event.started ? { gamesPlayed: (player.gamesPlayed ?? 0) + 1 } : {}),
+      ...(event.roundEnded ? { roundsPlayed: (player.roundsPlayed ?? 0) + 1 } : {}),
+      ...(event.completed ? { gamesCompleted: (player.gamesCompleted ?? 0) + 1 } : {}),
     });
   }
 }

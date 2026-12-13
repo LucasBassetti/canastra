@@ -117,21 +117,31 @@ export const deleteTestData = internalMutation({
 });
 
 /**
- * Maintenance, run once: adds games played before player stats existed (counted from database
- * snapshots) and keeps the latest last-played time.
+ * Maintenance, run once per new stat: adds what was played before the stat existed (counted
+ * from database snapshots) and keeps the latest last-played time.
  *   npx convex run --prod admin:addPlayerStats '{"stats":[{"playerId":"…","games":3,"lastPlayedAt":1797000000000}]}'
  */
 export const addPlayerStats = internalMutation({
   args: {
-    stats: v.array(v.object({ playerId: v.id("players"), games: v.number(), lastPlayedAt: v.number() })),
+    stats: v.array(
+      v.object({
+        playerId: v.id("players"),
+        games: v.optional(v.number()),
+        completed: v.optional(v.number()),
+        rounds: v.optional(v.number()),
+        lastPlayedAt: v.optional(v.number()),
+      }),
+    ),
   },
   handler: async (ctx, { stats }) => {
     let updated = 0;
-    for (const { playerId, games, lastPlayedAt } of stats) {
+    for (const { playerId, games = 0, completed = 0, rounds = 0, lastPlayedAt = 0 } of stats) {
       const player = await ctx.db.get(playerId);
       if (!player) continue;
       await ctx.db.patch(playerId, {
         gamesPlayed: (player.gamesPlayed ?? 0) + games,
+        gamesCompleted: (player.gamesCompleted ?? 0) + completed,
+        roundsPlayed: (player.roundsPlayed ?? 0) + rounds,
         lastPlayedAt: Math.max(player.lastPlayedAt ?? 0, lastPlayedAt),
       });
       updated++;
