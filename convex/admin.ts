@@ -139,3 +139,40 @@ export const addPlayerStats = internalMutation({
     return { updated };
   },
 });
+
+/**
+ * Maintenance: deletes the given player registrations, only those with no games played and no
+ * seat or host role in any room. A device that still has the name saved registers again on its
+ * own (useEnsurePlayer).
+ *   npx convex run --prod admin:deletePlayers '{"ids":["…"]}'
+ */
+export const deletePlayers = internalMutation({
+  args: { ids: v.array(v.id("players")) },
+  handler: async (ctx, { ids }) => {
+    const rooms = await ctx.db.query("rooms").collect();
+    const inUse = new Set<string>(
+      rooms.flatMap((r) => [
+        r.hostPlayerId,
+        ...r.seats.flatMap((s) => (s.kind === "human" ? [s.playerId] : [])),
+      ]),
+    );
+    const deleted: string[] = [];
+    const kept: string[] = [];
+    for (const id of ids) {
+      const player = await ctx.db.get(id);
+      if (!player) continue;
+      if ((player.gamesPlayed ?? 0) > 0 || inUse.has(id)) {
+        kept.push(player.name);
+        continue;
+      }
+      const presence = await ctx.db
+        .query("presence")
+        .withIndex("by_player", (q) => q.eq("playerId", id))
+        .unique();
+      if (presence) await ctx.db.delete(presence._id);
+      await ctx.db.delete(id);
+      deleted.push(player.name);
+    }
+    return { deleted, kept };
+  },
+});

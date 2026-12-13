@@ -252,6 +252,19 @@ describe("player stats", () => {
   });
 });
 
+describe("deleting unused registrations", () => {
+  it("deletes a player with no games and keeps one who played or sits at a table", async () => {
+    const { t } = await setupRoomWithBots(); // Ana played a game
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    const ids = await t.run(async (ctx) => (await ctx.db.query("players").collect()).map((p) => p._id));
+    const result = await t.mutation(internal.admin.deletePlayers, { ids });
+    expect(result).toEqual({ deleted: ["Beto"], kept: ["Ana"] });
+    expect(await t.run(async (ctx) => (await ctx.db.query("players").collect()).map((p) => p.name))).toEqual([
+      "Ana",
+    ]);
+  });
+});
+
 describe("storage", () => {
   it("keeps the game document compact and every event in its own row", async () => {
     const { t, gameId } = await setupRoomWithBots();
