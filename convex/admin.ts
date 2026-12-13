@@ -115,3 +115,27 @@ export const deleteTestData = internalMutation({
     return { players: removed, rooms, games, done: budget > 0 };
   },
 });
+
+/**
+ * Maintenance, run once: adds games played before player stats existed (counted from database
+ * snapshots) and keeps the latest last-played time.
+ *   npx convex run --prod admin:addPlayerStats '{"stats":[{"playerId":"…","games":3,"lastPlayedAt":1797000000000}]}'
+ */
+export const addPlayerStats = internalMutation({
+  args: {
+    stats: v.array(v.object({ playerId: v.id("players"), games: v.number(), lastPlayedAt: v.number() })),
+  },
+  handler: async (ctx, { stats }) => {
+    let updated = 0;
+    for (const { playerId, games, lastPlayedAt } of stats) {
+      const player = await ctx.db.get(playerId);
+      if (!player) continue;
+      await ctx.db.patch(playerId, {
+        gamesPlayed: (player.gamesPlayed ?? 0) + games,
+        lastPlayedAt: Math.max(player.lastPlayedAt ?? 0, lastPlayedAt),
+      });
+      updated++;
+    }
+    return { updated };
+  },
+});

@@ -14,6 +14,10 @@ export default defineSchema({
   players: defineTable({
     token: v.string(),
     name: v.string(),
+    /** Games this person sat down to (start, rematch, or taking a bot's seat mid-game). */
+    gamesPlayed: v.optional(v.number()),
+    /** When they last started or finished a game. */
+    lastPlayedAt: v.optional(v.number()),
   }).index("by_token", ["token"]),
 
   rooms: defineTable({

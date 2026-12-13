@@ -52,3 +52,23 @@ export async function isOnline(ctx: QueryCtx, playerId: Id<"players">): Promise<
     .unique();
   return presence !== null && Date.now() - presence.lastSeenAt < ONLINE_WINDOW_MS;
 }
+
+/** The people seated at a table (bots excluded). */
+export const peopleAt = (room: Doc<"rooms">): Id<"players">[] =>
+  room.seats.flatMap((slot) => (slot.kind === "human" ? [slot.playerId] : []));
+
+/**
+ * Player stats: stamps when these people last played and, for a game that is starting (or that
+ * they join), counts it. One small write per person, once per game.
+ */
+export async function recordPlay(ctx: MutationCtx, players: Id<"players">[], startsGame: boolean) {
+  const now = Date.now();
+  for (const id of players) {
+    const player = await ctx.db.get(id);
+    if (!player) continue;
+    await ctx.db.patch(id, {
+      lastPlayedAt: now,
+      ...(startsGame ? { gamesPlayed: (player.gamesPlayed ?? 0) + 1 } : {}),
+    });
+  }
+}
