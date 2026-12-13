@@ -237,6 +237,26 @@ describe("player stats", () => {
     expect((await stats(t, "Beto")).games).toBe(2);
   });
 
+  it("counts rounds as they end and the game when it reaches the end", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    const end = (status: "roundOver" | "gameOver") =>
+      t.run(async (ctx) => {
+        const game = (await ctx.db.get(gameId))!;
+        const ended = { ...game, state: { ...game.state, status } };
+        await ctx.db.patch(gameId, { state: ended.state });
+        await scheduleNextStep(ctx, ended, (await ctx.db.get(game.roomId))!);
+      });
+    const row = () =>
+      t.run(async (ctx) => {
+        const p = (await ctx.db.query("players").collect())[0]!;
+        return { rounds: p.roundsPlayed ?? 0, completed: p.gamesCompleted ?? 0 };
+      });
+    await end("roundOver");
+    expect(await row()).toEqual({ rounds: 1, completed: 0 });
+    await end("gameOver");
+    expect(await row()).toEqual({ rounds: 2, completed: 1 });
+  });
+
   it("stamps the last time played when a game ends", async () => {
     const { t, gameId } = await setupRoomWithBots();
     vi.advanceTimersByTime(30 * 60_000);

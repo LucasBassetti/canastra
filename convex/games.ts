@@ -42,12 +42,15 @@ export async function scheduleNextStep(ctx: MutationCtx, game: Doc<"games">, roo
   const state = readState(game);
   const version = game.version;
 
+  // Only the action that ends a round (or the game) gets here in these states, so each end
+  // counts once.
   if (state.status === "gameOver") {
     await ctx.db.patch(room._id, { status: "finished" });
-    await recordPlay(ctx, peopleAt(room), false);
+    await recordPlay(ctx, peopleAt(room), { roundEnded: true, completed: true });
     return;
   }
   if (state.status === "roundOver") {
+    await recordPlay(ctx, peopleAt(room), { roundEnded: true });
     await ctx.scheduler.runAfter(ROUND_BREAK_MS, internal.games.autoNextRound, { gameId: game._id, version });
     return;
   }
@@ -303,15 +306,6 @@ export const botTurn = internalMutation({
     if (actions.length === 0) return;
     await saveState(ctx, game._id, full, current);
     await clearDraft(ctx, game._id);
-    for (const action of actions) {
-      await ctx.db.insert("gameActions", {
-        gameId: game._id,
-        version: current.version,
-        seat,
-        action,
-        byBot: true,
-      });
-    }
     await scheduleNextStep(ctx, { ...game, state: current, version: current.version }, room);
   },
 });

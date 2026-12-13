@@ -18,6 +18,10 @@ export default defineSchema({
     gamesPlayed: v.optional(v.number()),
     /** When they last started or finished a game. */
     lastPlayedAt: v.optional(v.number()),
+    /** Games that reached the end (5000 points) with them seated. */
+    gamesCompleted: v.optional(v.number()),
+    /** Rounds that ended with them seated (a game to 5000 has several). */
+    roundsPlayed: v.optional(v.number()),
   }).index("by_token", ["token"]),
 
   rooms: defineTable({
@@ -44,6 +48,7 @@ export default defineSchema({
     lastActionAt: v.optional(v.number()),
   }).index("by_last_action", ["lastActionAt"]),
 
+  /** No longer written; kept so the cleanup can delete the rows older games left. */
   gameActions: defineTable({
     gameId: v.id("games"),
     version: v.number(),
