@@ -6,6 +6,7 @@ import { decodeView } from "../engine/codec";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { LOG_TAIL } from "./gameStore";
+import { scheduleNextStep } from "./games";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -203,6 +204,51 @@ describe("playing again", () => {
     expect(fresh.view.scores).toEqual({ A: 0, B: 0 });
     // Pressing it again (or a second player pressing it) follows instead of starting another.
     expect(await t.mutation(api.rooms.rematch, { token: TOKEN, gameId })).toBe(next);
+  });
+});
+
+describe("player stats", () => {
+  const stats = async (t: ReturnType<typeof convexTest>, name: string) =>
+    t.run(async (ctx) => {
+      const p = (await ctx.db.query("players").collect()).find((x) => x.name === name)!;
+      return { games: p.gamesPlayed ?? 0, last: p.lastPlayedAt ?? null };
+    });
+
+  it("counts a game for each person when it starts, on a rematch and when joining mid-game", async () => {
+    const { t, code, gameId } = await setupRoomWithBots();
+    const started = await stats(t, "Ana");
+    expect(started.games).toBe(1);
+    expect(started.last).toBeGreaterThan(Date.now() - 1000);
+
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    await t.mutation(api.rooms.replaceBot, { token: TOKEN_2, code, seat: 1 });
+    expect((await stats(t, "Beto")).games).toBe(1);
+    expect((await stats(t, "Ana")).games).toBe(1);
+
+    await t.run(async (ctx) => {
+      const game = (await ctx.db.get(gameId))!;
+      await ctx.db.patch(gameId, { state: { ...game.state, status: "gameOver", winner: "A" } });
+    });
+    vi.advanceTimersByTime(60_000);
+    await t.mutation(api.rooms.rematch, { token: TOKEN, gameId });
+    const after = await stats(t, "Ana");
+    expect(after.games).toBe(2);
+    expect(after.last).toBeGreaterThan((started.last as number) + 59_000);
+    expect((await stats(t, "Beto")).games).toBe(2);
+  });
+
+  it("stamps the last time played when a game ends", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    vi.advanceTimersByTime(30 * 60_000);
+    await t.run(async (ctx) => {
+      const game = (await ctx.db.get(gameId))!;
+      const over = { ...game, state: { ...game.state, status: "gameOver", winner: "A" } };
+      await ctx.db.patch(gameId, { state: over.state });
+      await scheduleNextStep(ctx, over, (await ctx.db.get(game.roomId))!);
+    });
+    const ended = await stats(t, "Ana");
+    expect(ended.games).toBe(1);
+    expect(ended.last).toBeGreaterThan(Date.now() - 1000);
   });
 });
 

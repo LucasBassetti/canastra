@@ -4,7 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
-import { requirePlayer, roomByCode, seatOfPlayer, touchPresence } from "./lib";
+import { peopleAt, recordPlay, requirePlayer, roomByCode, seatOfPlayer, touchPresence } from "./lib";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: easy to read aloud
 const CODE_LENGTH = 4;
@@ -103,6 +103,7 @@ export const replaceBot = mutation({
     seats[seat] = { kind: "human", playerId: player._id, name: player.name };
     await ctx.db.patch(room._id, { seats });
     await touchPresence(ctx, player._id);
+    await recordPlay(ctx, [player._id], true);
 
     const game = await ctx.db.get(room.gameId);
     if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
@@ -251,6 +252,7 @@ export const start = mutation({
       lastActionAt: Date.now(),
     });
     await ctx.db.patch(room._id, { status: "playing", gameId });
+    await recordPlay(ctx, peopleAt(room), true);
     const game = (await ctx.db.get(gameId)) as Doc<"games">;
     await scheduleNextStep(ctx, game, { ...room, status: "playing", gameId });
     return gameId;
@@ -285,6 +287,7 @@ export const rematch = mutation({
     });
     const playing = { ...room, status: "playing" as const, gameId: newGameId };
     await ctx.db.patch(room._id, { status: "playing", gameId: newGameId });
+    await recordPlay(ctx, peopleAt(room), true);
     await scheduleNextStep(ctx, (await ctx.db.get(newGameId)) as Doc<"games">, playing);
     return newGameId;
   },
