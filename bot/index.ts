@@ -14,9 +14,11 @@ import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
 import { bestOpeningMelds } from "./opening";
-import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
+import { cardsToJoin, findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
 
 const LATE_GAME_STOCK = 15;
+/** From this many cards (counting the discard), a black 3 in hand goes on the pile to lock it. */
+export const LOCK_PILE_AT = 8;
 const CANASTA_SIZE = 7;
 const without = (cards: readonly Card[], used: readonly Card[]) => cards.filter((c) => !used.includes(c));
 const points = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c), 0);
@@ -99,12 +101,13 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
   const ontoCanasta: Play[][] = [];
   if (opened) {
     for (const meld of ctx.melds) {
-      if (isDirty(meld) || meld.suit !== top.suit) continue;
-      const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), top]);
-      if (arrangement && !isDirty(arrangement)) {
-        const play: Play[] = [{ type: "extendMeld", meldId: meld.id, cardIds: [top.id] }];
-        (isCleanCanasta(meld) ? ontoCanasta : candidates).push(play);
-      }
+      // The top card on its own, or with hand cards that bridge the gap (3-7♥ + 8♥ + 9♥).
+      const bridge = cardsToJoin(meld, top, view.hand);
+      if (bridge === null) continue;
+      const play: Play[] = [
+        { type: "extendMeld", meldId: meld.id, cardIds: [...bridge, top].map((c) => c.id) },
+      ];
+      (isCleanCanasta(meld) ? ontoCanasta : candidates).push(play);
     }
   }
 
@@ -306,14 +309,18 @@ function chooseCommit(view: PlayerView): Action {
     remaining = [...view.hand];
   }
 
-  // 5. Discard.
+  // 5. Discard. A big pile gets locked with a black 3, like people do: nobody can take it next.
   const next = nextSeat(view.seat);
-  const discard = chooseDiscard({
-    hand: remaining,
-    ownMelds: ctx.melds,
-    pileSize: view.discardPile.length + 1,
-    takeRisk: (card) => takeRisk(view, card, next),
-  });
+  const blackThree = remaining.find((c) => c.rank === "3" && (c.suit === "S" || c.suit === "C"));
+  const discard =
+    blackThree && view.discardPile.length + 1 >= LOCK_PILE_AT
+      ? blackThree
+      : chooseDiscard({
+          hand: remaining,
+          ownMelds: ctx.melds,
+          pileSize: view.discardPile.length + 1,
+          takeRisk: (card) => takeRisk(view, card, next),
+        });
 
   const action: Action = { type: "commitTurn", plays, discard: discard.id };
   if (resolveTurnEnd(context(view), plays, discard.id).ok) return action;

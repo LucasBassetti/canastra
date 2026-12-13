@@ -4,6 +4,7 @@ import { setupGame } from "../engine/testing";
 import type { Action } from "../engine/types";
 import { projectView } from "../engine/view";
 import { chooseAction } from "./index";
+import { analyzeTake } from "./suggest";
 
 const longStock = "S4 S5 S6 S7 S8 S9 D2 C2 D3 D4 D5 C5 C6 C7 C8 C9 C10 CJ CQ CK";
 const extendsMeld = (action: Action, meldId: string) =>
@@ -193,5 +194,47 @@ describe("bot and small piles that only feed a clean canasta", () => {
   it("takes a small pile whose top moves a clean meld toward a canasta", () => {
     const state = setupGame({ hands: { 1: "S4 D9 SK C3" }, pile: "D5 CJ", stock: longStock, melds });
     expect(chooseAction(projectView(state, 1)).type).toBe("takeDiscardPile");
+  });
+});
+
+describe("taking the pile to grow a meld with cards from the hand", () => {
+  // Team B has 3-7♥; the pile's 9♥ joins it only together with the 8♥ in hand.
+  const state = () =>
+    setupGame({
+      hands: { 1: "H8 C3 D9 SK S5 D6" },
+      pile: "C4 D10 H9",
+      stock: longStock,
+      melds: { B: ["H3 H4 H5 H6 H7"] },
+    });
+
+  it("the bot takes it, laying the 8♥ with the 9♥", () => {
+    const action = chooseAction(projectView(state(), 1));
+    expect(action.type).toBe("takeDiscardPile");
+    if (action.type === "takeDiscardPile")
+      expect(action.plays).toEqual([{ type: "extendMeld", meldId: "m100", cardIds: ["H8a", "H9a"] }]);
+  });
+
+  it("the hint tells a person the pile fits", () => {
+    expect(analyzeTake(projectView(state(), 1)).kind).toBe("fits");
+  });
+});
+
+describe("bot locks a big discard pile", () => {
+  const withPile = (pile: string) =>
+    setupGame({
+      hands: { 1: "S3 H9 D4 CK SQ" },
+      pile,
+      phase: "play",
+      stock: longStock,
+      melds: { B: ["C4 C5 C6"] },
+    });
+  const discarded = (action: Action) => (action.type === "commitTurn" ? action.discard : null);
+
+  it("discards a black 3 once the pile reaches 8 cards with it", () => {
+    expect(discarded(chooseAction(projectView(withPile("D5 D6 H4 H5 S7 S8 C9"), 1)))).toBe("S3a");
+  });
+
+  it("keeps the black 3 while the pile is small", () => {
+    expect(discarded(chooseAction(projectView(withPile("D5 D6 H4"), 1)))).not.toBe("S3a");
   });
 });
