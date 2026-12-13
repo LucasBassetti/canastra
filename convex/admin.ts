@@ -118,8 +118,9 @@ export const deleteTestData = internalMutation({
 
 /**
  * Maintenance, run once per new stat: adds what was played before the stat existed (counted
- * from database snapshots) and keeps the latest last-played time.
- *   npx convex run --prod admin:addPlayerStats '{"stats":[{"playerId":"…","games":3,"lastPlayedAt":1797000000000}]}'
+ * by replaying database snapshots). Counts are added, bests keep the larger value and the
+ * current win streak is set as given.
+ *   npx convex run --prod admin:addPlayerStats '{"stats":[{"playerId":"…","games":3}]}'
  */
 export const addPlayerStats = internalMutation({
   args: {
@@ -129,20 +130,39 @@ export const addPlayerStats = internalMutation({
         games: v.optional(v.number()),
         completed: v.optional(v.number()),
         rounds: v.optional(v.number()),
+        won: v.optional(v.number()),
+        goOuts: v.optional(v.number()),
+        cleanCanastas: v.optional(v.number()),
+        dirtyCanastas: v.optional(v.number()),
+        points: v.optional(v.number()),
+        bestRound: v.optional(v.number()),
+        winStreak: v.optional(v.number()),
+        bestWinStreak: v.optional(v.number()),
         lastPlayedAt: v.optional(v.number()),
       }),
     ),
   },
   handler: async (ctx, { stats }) => {
     let updated = 0;
-    for (const { playerId, games = 0, completed = 0, rounds = 0, lastPlayedAt = 0 } of stats) {
-      const player = await ctx.db.get(playerId);
-      if (!player) continue;
-      await ctx.db.patch(playerId, {
-        gamesPlayed: (player.gamesPlayed ?? 0) + games,
-        gamesCompleted: (player.gamesCompleted ?? 0) + completed,
-        roundsPlayed: (player.roundsPlayed ?? 0) + rounds,
-        lastPlayedAt: Math.max(player.lastPlayedAt ?? 0, lastPlayedAt),
+    for (const s of stats) {
+      const p = await ctx.db.get(s.playerId);
+      if (!p) continue;
+      const add = (current: number | undefined, more: number | undefined) => (current ?? 0) + (more ?? 0);
+      const best = (current: number | undefined, other: number | undefined) =>
+        other === undefined ? current : current === undefined ? other : Math.max(current, other);
+      await ctx.db.patch(p._id, {
+        gamesPlayed: add(p.gamesPlayed, s.games),
+        gamesCompleted: add(p.gamesCompleted, s.completed),
+        roundsPlayed: add(p.roundsPlayed, s.rounds),
+        gamesWon: add(p.gamesWon, s.won),
+        goOuts: add(p.goOuts, s.goOuts),
+        cleanCanastas: add(p.cleanCanastas, s.cleanCanastas),
+        dirtyCanastas: add(p.dirtyCanastas, s.dirtyCanastas),
+        pointsTotal: add(p.pointsTotal, s.points),
+        bestRound: best(p.bestRound, s.bestRound),
+        winStreak: s.winStreak ?? p.winStreak,
+        bestWinStreak: best(p.bestWinStreak, s.bestWinStreak),
+        lastPlayedAt: best(p.lastPlayedAt, s.lastPlayedAt),
       });
       updated++;
     }

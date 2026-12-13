@@ -3,9 +3,11 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeView } from "../engine/codec";
+import { arrangeMeld } from "../engine/melds";
+import { cardsOf } from "../engine/testing";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { LOG_TAIL } from "./gameStore";
+import { LOG_TAIL, readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
 import schema from "./schema";
 
@@ -237,24 +239,54 @@ describe("player stats", () => {
     expect((await stats(t, "Beto")).games).toBe(2);
   });
 
-  it("counts rounds as they end and the game when it reaches the end", async () => {
-    const { t, gameId } = await setupRoomWithBots();
-    const end = (status: "roundOver" | "gameOver") =>
+  it("adds each round's points, canastas and going out, and wins with streaks per game", async () => {
+    const { t, gameId } = await setupRoomWithBots(); // Ana sits at seat 0, team A
+    const team = (total: number) => ({
+      meldPoints: 0,
+      canastaBonus: 0,
+      goOutBonus: 0,
+      handPenalty: 0,
+      noCleanCanastaPenalty: 0,
+      total,
+    });
+    const end = (
+      status: "roundOver" | "gameOver",
+      opts: { points: number; anaWentOut: boolean; winner?: "A" | "B" },
+    ) =>
       t.run(async (ctx) => {
         const game = (await ctx.db.get(gameId))!;
-        const ended = { ...game, state: { ...game.state, status } };
-        await ctx.db.patch(gameId, { state: ended.state });
-        await scheduleNextStep(ctx, ended, (await ctx.db.get(game.roomId))!);
+        const state = readState(game);
+        state.status = status;
+        state.winner = opts.winner ?? null;
+        state.round.melds.A = [{ id: "m1", ...arrangeMeld(cardsOf("H3 H4 H5 H6 H7 H8 H9"))! }];
+        state.history.push({
+          round: state.round.number,
+          reason: "wentOut",
+          wentOutSeat: opts.anaWentOut ? 0 : 1,
+          teams: { A: team(opts.points), B: team(-250) },
+          scoresAfter: { A: opts.points, B: -250 },
+        });
+        const stored = storedState(state);
+        await ctx.db.patch(gameId, { state: stored });
+        await scheduleNextStep(ctx, { ...game, state: stored }, (await ctx.db.get(game.roomId))!);
       });
-    const row = () =>
-      t.run(async (ctx) => {
-        const p = (await ctx.db.query("players").collect())[0]!;
-        return { rounds: p.roundsPlayed ?? 0, completed: p.gamesCompleted ?? 0 };
-      });
-    await end("roundOver");
-    expect(await row()).toEqual({ rounds: 1, completed: 0 });
-    await end("gameOver");
-    expect(await row()).toEqual({ rounds: 2, completed: 1 });
+    const ana = () => t.run(async (ctx) => (await ctx.db.query("players").collect())[0]!);
+
+    await end("roundOver", { points: 700, anaWentOut: true });
+    let p = await ana();
+    expect([p.roundsPlayed, p.pointsTotal, p.bestRound, p.goOuts, p.cleanCanastas, p.dirtyCanastas]).toEqual([
+      1, 700, 700, 1, 1, 0,
+    ]);
+    expect(p.gamesCompleted).toBeUndefined();
+
+    await end("gameOver", { points: 300, anaWentOut: false, winner: "A" });
+    p = await ana();
+    expect([p.roundsPlayed, p.pointsTotal, p.bestRound, p.goOuts]).toEqual([2, 1000, 700, 1]);
+    expect([p.gamesCompleted, p.gamesWon, p.winStreak, p.bestWinStreak]).toEqual([1, 1, 1, 1]);
+
+    await end("gameOver", { points: -250, anaWentOut: false, winner: "B" });
+    p = await ana();
+    expect([p.gamesCompleted, p.gamesWon, p.winStreak, p.bestWinStreak]).toEqual([2, 1, 0, 1]);
   });
 
   it("stamps the last time played when a game ends", async () => {
