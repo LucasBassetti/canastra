@@ -1,4 +1,6 @@
 import { ConvexError } from "convex/values";
+import { roundStats } from "../engine/stats";
+import type { GameState, Seat } from "../engine/types";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
@@ -57,25 +59,44 @@ export async function isOnline(ctx: QueryCtx, playerId: Id<"players">): Promise<
 export const peopleAt = (room: Doc<"rooms">): Id<"players">[] =>
   room.seats.flatMap((slot) => (slot.kind === "human" ? [slot.playerId] : []));
 
-/**
- * Player stats, one small write per person: `started` counts a game they sit down to,
- * `roundEnded` a round that just ended, `completed` a game that reached the end. Every call
- * stamps when they last played.
- */
-export async function recordPlay(
-  ctx: MutationCtx,
-  players: Id<"players">[],
-  event: { started?: boolean; roundEnded?: boolean; completed?: boolean },
-) {
+/** Player stats: a game they sit down to (start, rematch, or a bot's seat mid-game). */
+export async function recordGameStart(ctx: MutationCtx, players: Id<"players">[]) {
   const now = Date.now();
   for (const id of players) {
     const player = await ctx.db.get(id);
     if (!player) continue;
-    await ctx.db.patch(id, {
+    await ctx.db.patch(id, { lastPlayedAt: now, gamesPlayed: (player.gamesPlayed ?? 0) + 1 });
+  }
+}
+
+/**
+ * Player stats when a round ends (and the game, on its last round): one small write per
+ * person seated, with everything the round added (see roundStats).
+ */
+export async function recordRoundEnd(ctx: MutationCtx, room: Doc<"rooms">, state: GameState) {
+  const now = Date.now();
+  for (const [seat, slot] of room.seats.entries()) {
+    if (slot.kind !== "human") continue;
+    const player = await ctx.db.get(slot.playerId);
+    if (!player) continue;
+    const r = roundStats(state, seat as Seat);
+    const streak = r.won ? (player.winStreak ?? 0) + 1 : 0;
+    await ctx.db.patch(player._id, {
       lastPlayedAt: now,
-      ...(event.started ? { gamesPlayed: (player.gamesPlayed ?? 0) + 1 } : {}),
-      ...(event.roundEnded ? { roundsPlayed: (player.roundsPlayed ?? 0) + 1 } : {}),
-      ...(event.completed ? { gamesCompleted: (player.gamesCompleted ?? 0) + 1 } : {}),
+      roundsPlayed: (player.roundsPlayed ?? 0) + 1,
+      pointsTotal: (player.pointsTotal ?? 0) + r.points,
+      bestRound: Math.max(player.bestRound ?? r.points, r.points),
+      goOuts: (player.goOuts ?? 0) + (r.wentOut ? 1 : 0),
+      cleanCanastas: (player.cleanCanastas ?? 0) + r.cleanCanastas,
+      dirtyCanastas: (player.dirtyCanastas ?? 0) + r.dirtyCanastas,
+      ...(r.gameCompleted
+        ? {
+            gamesCompleted: (player.gamesCompleted ?? 0) + 1,
+            gamesWon: (player.gamesWon ?? 0) + (r.won ? 1 : 0),
+            winStreak: streak,
+            bestWinStreak: Math.max(player.bestWinStreak ?? 0, streak),
+          }
+        : {}),
     });
   }
 }

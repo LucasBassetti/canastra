@@ -9,7 +9,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, query } from "./_generated/server";
 import { readState, saveState, withFullLog } from "./gameStore";
-import { isOnline, peopleAt, recordPlay, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
+import { isOnline, recordRoundEnd, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
 import { actionValidator, playValidator } from "./validators";
 
 /** A bot plays its whole turn (draw, then lay down and discard) in one step after this delay. */
@@ -46,11 +46,11 @@ export async function scheduleNextStep(ctx: MutationCtx, game: Doc<"games">, roo
   // counts once.
   if (state.status === "gameOver") {
     await ctx.db.patch(room._id, { status: "finished" });
-    await recordPlay(ctx, peopleAt(room), { roundEnded: true, completed: true });
+    await recordRoundEnd(ctx, room, state);
     return;
   }
   if (state.status === "roundOver") {
-    await recordPlay(ctx, peopleAt(room), { roundEnded: true });
+    await recordRoundEnd(ctx, room, state);
     await ctx.scheduler.runAfter(ROUND_BREAK_MS, internal.games.autoNextRound, { gameId: game._id, version });
     return;
   }

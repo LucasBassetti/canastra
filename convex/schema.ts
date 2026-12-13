@@ -22,6 +22,18 @@ export default defineSchema({
     gamesCompleted: v.optional(v.number()),
     /** Rounds that ended with them seated (a game to 5000 has several). */
     roundsPlayed: v.optional(v.number()),
+    /** Completed games their team won, the current run of wins and the longest one. */
+    gamesWon: v.optional(v.number()),
+    winStreak: v.optional(v.number()),
+    bestWinStreak: v.optional(v.number()),
+    /** Rounds they ended by going out. */
+    goOuts: v.optional(v.number()),
+    /** Canastas their team had at the end of each round, summed. */
+    cleanCanastas: v.optional(v.number()),
+    dirtyCanastas: v.optional(v.number()),
+    /** Their team's round scores, summed, and the best one. */
+    pointsTotal: v.optional(v.number()),
+    bestRound: v.optional(v.number()),
   }).index("by_token", ["token"]),
 
   rooms: defineTable({
