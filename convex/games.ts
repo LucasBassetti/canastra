@@ -306,15 +306,6 @@ export const botTurn = internalMutation({
     if (actions.length === 0) return;
     await saveState(ctx, game._id, full, current);
     await clearDraft(ctx, game._id);
-    for (const action of actions) {
-      await ctx.db.insert("gameActions", {
-        gameId: game._id,
-        version: current.version,
-        seat,
-        action,
-        byBot: true,
-      });
-    }
     await scheduleNextStep(ctx, { ...game, state: current, version: current.version }, room);
   },
 });
