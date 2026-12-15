@@ -268,6 +268,8 @@ export const t = {
       NO_PLAYS: "Use a carta do lixo num jogo",
       TOP_CARD_NOT_USED: "Use a carta do lixo num jogo",
       TOP_CARD_NOT_CLEAN: "A carta do lixo tem que entrar num jogo limpo, sem coringa",
+      TOP_CARD_NOT_ADJACENT:
+        "A carta do lixo tem que encaixar direto na ponta do jogo, sem carta da mão no meio",
       CARD_NOT_IN_HAND: "Essa carta não está na sua mão",
       INVALID_MELD: "Essas cartas não formam uma sequência",
       MELD_NOT_FOUND: "Esse jogo não existe mais",

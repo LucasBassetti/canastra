@@ -130,6 +130,12 @@ export function resolveTakeDiscardPile(
   if (target?.type === "extendMeld") {
     const meld = ctx.melds.find((m) => m.id === target.meldId);
     if (meld && isDirty(meld)) return fail({ code: "TOP_CARD_NOT_CLEAN" });
+    // The top card has to fit the meld as it is on the table, on its own: a hand card can't
+    // bridge the gap (3-6♣ on the table, A♣ on the pile and 2♣ in hand can't be taken).
+    if (meld) {
+      const alone = arrangeMeld([...meldCards(meld), topCard]);
+      if (!alone || isDirty(alone)) return fail({ code: "TOP_CARD_NOT_ADJACENT" });
+    }
   }
 
   const outcome = resolvePlays({ ...ctx, hand: [...ctx.hand, topCard] }, plays);

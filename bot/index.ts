@@ -14,7 +14,7 @@ import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
 import { bestOpeningMelds } from "./opening";
-import { cardsToJoin, findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
+import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
 
 const LATE_GAME_STOCK = 15;
 /** From this many cards (counting the discard), a black 3 in hand goes on the pile to lock it. */
@@ -101,12 +101,11 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
   const ontoCanasta: Play[][] = [];
   if (opened) {
     for (const meld of ctx.melds) {
-      // The top card on its own, or with hand cards that bridge the gap (3-7♥ + 8♥ + 9♥).
-      const bridge = cardsToJoin(meld, top, view.hand);
-      if (bridge === null) continue;
-      const play: Play[] = [
-        { type: "extendMeld", meldId: meld.id, cardIds: [...bridge, top].map((c) => c.id) },
-      ];
+      // The top card has to fit the meld's end on its own (REGRAS §6.2).
+      if (isDirty(meld) || meld.suit !== top.suit) continue;
+      const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), top]);
+      if (!arrangement || isDirty(arrangement)) continue;
+      const play: Play[] = [{ type: "extendMeld", meldId: meld.id, cardIds: [top.id] }];
       (isCleanCanasta(meld) ? ontoCanasta : candidates).push(play);
     }
   }

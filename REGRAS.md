@@ -123,8 +123,9 @@ O jogador pode pegar o lixo em vez de comprar do monte. Quem pega leva **o lixo 
 - **Lixo travado**: se a carta de cima for um **2**, um **Joker** ou um **3 preto** (3♠ ou 3♣), ninguém pode pegar o lixo. Ele destrava quando alguém descarta outra carta por cima. Por isso descartar essas cartas não tem risco.
 - A **carta de cima** do lixo tem que ser usada na hora, num **jogo limpo**:
   - num jogo novo, com pelo menos 2 cartas da mão, sem coringa; **ou**
-  - acrescentada num jogo limpo que a dupla já tem na mesa (o jogo continua limpo).
+  - acrescentada **sozinha** na ponta de um jogo limpo que a dupla já tem na mesa (o jogo continua limpo). Depois dela, cartas da mão podem continuar o jogo.
   - Ex.: a dupla tem `2♥ 3♥ 4♥` (limpo) na mesa. Se o lixo tem A♥ ou 5♥ em cima, dá pra pegar.
+  - Carta da mão não serve de ponte: com `3♣ 4♣ 5♣ 6♣` na mesa, A♣ no lixo e 2♣ na mão, **não** dá pra pegar (o A♣ não encaixa sozinho no jogo).
 - A carta de cima nunca pode entrar como coringa nem num jogo sujo.
 - O jogo que recebeu a carta de cima fica limpo até o fim dessa vez: não dá pra colocar coringa nele no mesmo turno em que pegou o lixo. Na próxima vez do jogador (ou na vez do parceiro) o coringa já pode entrar.
 - **Se a dupla ainda não abriu**: os jogos baixados nesse turno (com a carta de cima do lixo) precisam bater o mínimo da seção 6.1. As outras cartas do lixo vão pra mão só depois que a abertura é validada, e não contam pro mínimo.

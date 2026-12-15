@@ -42,6 +42,7 @@ export type RuleError =
   | { code: "NO_PLAYS" }
   | { code: "TOP_CARD_NOT_USED" }
   | { code: "TOP_CARD_NOT_CLEAN" }
+  | { code: "TOP_CARD_NOT_ADJACENT" }
   | { code: "CARD_NOT_IN_HAND"; cardId: CardId }
   | { code: "INVALID_MELD"; cardIds: CardId[] }
   | { code: "MELD_NOT_FOUND"; meldId: string }

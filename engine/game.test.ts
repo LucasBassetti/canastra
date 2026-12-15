@@ -201,6 +201,33 @@ describe("taking the discard pile (REGRAS §6.2)", () => {
     ).toBe("TOP_CARD_NOT_CLEAN");
   });
 
+  it("rejects a top card that only reaches a meld through a hand card (the 2♣ between A♣ and 3♣)", () => {
+    const s = setupGame({ hands: { 1: "C2 D9 SK" }, pile: "H8 CA", melds: { B: ["C3 C4 C5 C6"] } });
+    const bridged = { type: "extendMeld" as const, meldId: "m100", cardIds: ["C2a", "CAa"] };
+    expect(errorCode(act(s, 1, { type: "takeDiscardPile", plays: [bridged] }))).toBe("TOP_CARD_NOT_ADJACENT");
+    // Laying the 2♣ first in the same take doesn't get around it.
+    expect(
+      errorCode(
+        act(s, 1, {
+          type: "takeDiscardPile",
+          plays: [
+            { type: "extendMeld", meldId: "m100", cardIds: ["C2a"] },
+            { type: "extendMeld", meldId: "m100", cardIds: ["CAa"] },
+          ],
+        }),
+      ),
+    ).toBe("TOP_CARD_NOT_ADJACENT");
+  });
+
+  it("still lets hand cards follow a top card that fits the meld's end on its own", () => {
+    const s = setupGame({ hands: { 1: "H9 D9 SK" }, pile: "D8 H8", melds: { B: ["H4 H5 H6 H7"] } });
+    const r = act(s, 1, {
+      type: "takeDiscardPile",
+      plays: [{ type: "extendMeld", meldId: "m100", cardIds: ["H8a", "H9a"] }],
+    });
+    expect(r.ok).toBe(true);
+  });
+
   it("lets an opened team take the pile by extending a clean meld; the rest goes to hand", () => {
     const s = setupGame({ hands: { 1: "C9" }, pile: "D8 SK H5", melds: { B: ["H2 H3 H4"] } });
     const r = okState(
