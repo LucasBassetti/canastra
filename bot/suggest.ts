@@ -1,10 +1,11 @@
 import { type Card, cardPoints, locksDiscardPile } from "../engine/cards";
+import { arrangeMeld, isDirty } from "../engine/melds";
 import { resolveTakeDiscardPile } from "../engine/plays";
 import type { Play } from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { keepAfterTake, planTake } from "./index";
 import { bestOpeningMelds, cleanestOpeningMelds } from "./opening";
-import { cardsToJoin, findCleanRuns } from "./runs";
+import { findCleanRuns } from "./runs";
 
 /**
  * The bot lays every meld it can when opening through the pile. For a person's suggestion,
@@ -64,7 +65,12 @@ export function analyzeTake(view: PlayerView): TakeAnalysis {
   const opened = view.opened[view.team];
   const withTop = findCleanRuns([top, ...view.hand]).find((run) => run.includes(top)) ?? [];
   const extendsOurs =
-    opened && view.melds[view.team].some((meld) => cardsToJoin(meld, top, view.hand) !== null);
+    opened &&
+    view.melds[view.team].some((meld) => {
+      if (isDirty(meld) || meld.suit !== top.suit) return false;
+      const arrangement = arrangeMeld([...meld.slots.map((s) => s.card), top]);
+      return arrangement !== null && !isDirty(arrangement);
+    });
   if (withTop.length === 0 && !extendsOurs) return { kind: "noFit" };
 
   // Opening through the pile: suggest the cleanest way to reach the minimum (clean melds,

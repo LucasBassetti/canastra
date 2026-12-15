@@ -20,6 +20,31 @@ const pileOpening = params.has("lixo");
 const stockOut = params.has("fim");
 // /dev/mesa?abrindo: their side is crowded and ours has three small melds (a first opening).
 const lopsidedOpening = params.has("abrindo");
+// /dev/mesa?vazia: ten melds on our side, none on theirs (their panel shows "Nenhum jogo baixado").
+const emptyRivals = params.has("vazia");
+const emptyRivalsTable = () =>
+  setupGame({
+    hands: { 0: "SA S5 S6 D4 D3 C2 C5 C8 C10 JK", 1: "C7 C9 H8", 2: "D5 D6", 3: "S7 S8 S9" },
+    stock: "DK SK H9 D2 C4",
+    pile: "D8 CA",
+    melds: {
+      A: [
+        "S3 S4 S5 S6",
+        "S9 S10 SJ SQ SK",
+        "S2 D9 D10 DJ DQ DK DA",
+        "C9 H2 CJ CQ CK",
+        "H3 H4 H5 H6 H7",
+        "H10 HJ HQ HK HA",
+        "C3 C4 C5 C6",
+        "D9 D10 DJ",
+        "H3 H4 H5 H6",
+        "HQ HK HA",
+      ],
+    },
+    turnSeat: 0,
+    phase: "draw",
+    scores: { A: 0, B: 0 },
+  });
 
 const openedTable = setupGame({
   hands: {
@@ -93,56 +118,58 @@ function buildCrowdedTable(ourMelds: string[] = CROWDED_TABLE.ourMelds) {
   round.stock = rest;
   return state;
 }
-const state = lopsidedOpening
-  ? setupGame({
-      hands: { 0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5", 1: "S2 S3", 2: "C10 CQ", 3: "H8 H9" },
-      stock: "H10 HJ C4",
-      pile: "S4 DQ",
-      melds: {
-        B: [
-          "CQ CK CA",
-          "D10 DJ DQ DK S2",
-          "S6 S7 S8 S9 S10 SJ SQ SK",
-          "S3 S4 S5",
-          "H4 H5 H6 H7",
-          "HJ HQ HK",
-          "DA D2 D3 D4",
-          "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
-        ],
-        A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
-      },
-      turnSeat: 0,
-      phase: "play",
-      scores: { A: 3665, B: 2170 },
-    })
-  : stockOut
-    ? (() => {
-        const s = buildCrowdedTable();
-        const leftover = s.round.stock;
-        s.round.stock = [];
-        s.round.stockExhausted = true;
-        // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
-        if (params.has("lixo")) {
-          const fits = leftover.find((card) =>
-            s.round.melds.A.some((meld) => {
-              if (meld.slots.some((slot) => slot.isWild)) return false;
-              const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
-              return next !== null && !next.slots.some((slot) => slot.isWild);
-            }),
-          );
-          if (fits) s.round.discardPile = [...s.round.discardPile, fits];
-        }
-        return s;
-      })()
-    : pileOpening
-      ? pileOpeningTable
-      : lopsided
-        ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
-        : crowded
-          ? buildCrowdedTable()
-          : notOpened
-            ? notOpenedTable
-            : openedTable;
+const state = emptyRivals
+  ? emptyRivalsTable()
+  : lopsidedOpening
+    ? setupGame({
+        hands: { 0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5", 1: "S2 S3", 2: "C10 CQ", 3: "H8 H9" },
+        stock: "H10 HJ C4",
+        pile: "S4 DQ",
+        melds: {
+          B: [
+            "CQ CK CA",
+            "D10 DJ DQ DK S2",
+            "S6 S7 S8 S9 S10 SJ SQ SK",
+            "S3 S4 S5",
+            "H4 H5 H6 H7",
+            "HJ HQ HK",
+            "DA D2 D3 D4",
+            "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
+          ],
+          A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
+        },
+        turnSeat: 0,
+        phase: "play",
+        scores: { A: 3665, B: 2170 },
+      })
+    : stockOut
+      ? (() => {
+          const s = buildCrowdedTable();
+          const leftover = s.round.stock;
+          s.round.stock = [];
+          s.round.stockExhausted = true;
+          // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
+          if (params.has("lixo")) {
+            const fits = leftover.find((card) =>
+              s.round.melds.A.some((meld) => {
+                if (meld.slots.some((slot) => slot.isWild)) return false;
+                const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
+                return next !== null && !next.slots.some((slot) => slot.isWild);
+              }),
+            );
+            if (fits) s.round.discardPile = [...s.round.discardPile, fits];
+          }
+          return s;
+        })()
+      : pileOpening
+        ? pileOpeningTable
+        : lopsided
+          ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
+          : crowded
+            ? buildCrowdedTable()
+            : notOpened
+              ? notOpenedTable
+              : openedTable;
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },

@@ -432,3 +432,24 @@ test("dragging selected cards moves them all, together", async ({ browser }) => 
   expect(at).toBeGreaterThan(0);
   expect(after.slice(at, at + 3)).toEqual(picked);
 });
+
+for (const [width, height] of [
+  [390, 844],
+  [375, 667],
+]) {
+  test(`an empty side shows "Nenhum jogo baixado" in full next to a crowded one (${width}x${height})`, async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+    await page.goto("/dev/mesa?vazia");
+    const empty = page.getByText("Nenhum jogo baixado");
+    const panel = page.locator("section", { has: empty });
+    await expect(empty).toBeVisible();
+    const [text, box] = [(await empty.boundingBox())!, (await panel.boundingBox())!];
+    expect(text.y + text.height).toBeLessThanOrEqual(box.y + box.height - 2);
+    // The hand still fits on screen.
+    const hand = (await page.getByRole("region", { name: "Sua mão" }).boundingBox())!;
+    expect(hand.y + hand.height).toBeLessThanOrEqual(height);
+    await page.screenshot({ path: `.context/screenshots/empty-rivals-${width}x${height}.png` });
+  });
+}

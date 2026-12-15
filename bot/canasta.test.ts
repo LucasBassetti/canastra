@@ -197,25 +197,22 @@ describe("bot and small piles that only feed a clean canasta", () => {
   });
 });
 
-describe("taking the pile to grow a meld with cards from the hand", () => {
-  // Team B has 3-7♥; the pile's 9♥ joins it only together with the 8♥ in hand.
+describe("the pile's top card has to fit a meld on its own", () => {
+  // Team B has 3-6♣; the pile's A♣ would only join it through the 2♣ in hand (REGRAS §6.2).
   const state = () =>
     setupGame({
-      hands: { 1: "H8 C3 D9 SK S5 D6" },
-      pile: "C4 D10 H9",
+      hands: { 1: "C2 D9 SK S5 D6 H8" },
+      pile: "C4 D10 CA",
       stock: longStock,
-      melds: { B: ["H3 H4 H5 H6 H7"] },
+      melds: { B: ["C3 C4 C5 C6"] },
     });
 
-  it("the bot takes it, laying the 8♥ with the 9♥", () => {
-    const action = chooseAction(projectView(state(), 1));
-    expect(action.type).toBe("takeDiscardPile");
-    if (action.type === "takeDiscardPile")
-      expect(action.plays).toEqual([{ type: "extendMeld", meldId: "m100", cardIds: ["H8a", "H9a"] }]);
+  it("the bot doesn't take it", () => {
+    expect(chooseAction(projectView(state(), 1)).type).toBe("drawFromStock");
   });
 
-  it("the hint tells a person the pile fits", () => {
-    expect(analyzeTake(projectView(state(), 1)).kind).toBe("fits");
+  it("the hint doesn't say it fits", () => {
+    expect(analyzeTake(projectView(state(), 1)).kind).toBe("noFit");
   });
 });
 

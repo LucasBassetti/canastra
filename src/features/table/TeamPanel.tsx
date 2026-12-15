@@ -111,6 +111,9 @@ export function TeamPanel({
   // capped so both panels and the hand still fit.
   const comfort =
     lengths.length === 0 ? 0 : HEADER_ROOM + meldsHeight(lengths, COMFORT_CARD, box.width || 340) + 8;
+  // A side with nothing on the table only shows its header and "Nenhum jogo baixado": it keeps
+  // exactly that height and never shrinks below it (the other side gives up the room instead).
+  const empty = melds.length === 0 && !onNewMeld;
 
   return (
     <section
@@ -118,12 +121,14 @@ export function TeamPanel({
       // Never taller than it needs at full card size (+ a little slack for borders): spare
       // height goes to the gaps between the table's sections instead of empty panel space.
       style={
-        {
-          flex: `${weight} 1 0px`,
-          maxHeight: `${weight + 12}px`,
-          minHeight: keepReadable && comfort > 0 ? `min(${Math.round(comfort)}px, 22dvh)` : undefined,
-          "--meld-card-w": `${cardWidth}px`,
-        } as CSSProperties
+        empty
+          ? ({ flex: "0 0 auto", "--meld-card-w": `${cardWidth}px` } as CSSProperties)
+          : ({
+              flex: `${weight} 1 0px`,
+              maxHeight: `${weight + 12}px`,
+              minHeight: keepReadable && comfort > 0 ? `min(${Math.round(comfort)}px, 22dvh)` : undefined,
+              "--meld-card-w": `${cardWidth}px`,
+            } as CSSProperties)
       }
       className={`mx-1.5 my-1 flex min-h-[84px] flex-col overflow-hidden rounded-2xl border-2 ${styles.panel}`}
     >
