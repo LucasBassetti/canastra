@@ -56,6 +56,8 @@ export default defineSchema({
      * playing an abandoned game forever. The next heartbeat from a seated player resumes it.
      */
     paused: v.optional(v.boolean()),
+    /** Each bot seat's name for this game (null for people), drawn when the game starts. */
+    botNames: v.optional(v.array(v.union(v.string(), v.null()))),
     /** When the game last changed (an action, or creation). The daily cleanup uses it. */
     lastActionAt: v.optional(v.number()),
   }).index("by_last_action", ["lastActionAt"]),

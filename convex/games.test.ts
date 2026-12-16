@@ -317,6 +317,34 @@ describe("deleting unused registrations", () => {
   });
 });
 
+describe("bot names", () => {
+  it("names each bot from the list for this game, never with a seated person's name", async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Nete" });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+    const gameId = await t.mutation(api.rooms.start, { token: TOKEN, code });
+    const { seats } = await viewOf(t, { token: TOKEN, gameId });
+    const bots = seats.filter((s) => s.isBot).map((s) => s.name);
+    expect(bots).toHaveLength(3);
+    expect(new Set(bots).size).toBe(3);
+    for (const name of bots) expect(["Maria", "Ramon", "Marcia", "Stela"]).toContain(name);
+  });
+
+  it("renames the bot that shares the name of someone who takes a seat mid-game", async () => {
+    const { t, code, gameId } = await setupRoomWithBots();
+    const before = (await viewOf(t, { token: TOKEN, gameId })).seats;
+    const twin = before.findIndex((s, i) => s.isBot && i !== 1);
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: before[twin]!.name! });
+    await t.mutation(api.rooms.replaceBot, { token: TOKEN_2, code, seat: 1 });
+    const after = (await viewOf(t, { token: TOKEN, gameId })).seats;
+    expect(after[1]).toMatchObject({ isBot: false, name: before[twin]!.name });
+    expect(after[twin]!.name).not.toBe(before[twin]!.name);
+    const names = after.map((s) => s.name);
+    expect(new Set(names).size).toBe(4);
+  });
+});
+
 describe("storage", () => {
   it("keeps the game document compact and every event in its own row", async () => {
     const { t, gameId } = await setupRoomWithBots();

@@ -88,11 +88,11 @@ describe("bot and the meld that took the pile", () => {
     expect(wildIn(chooseAction(projectView(taken.state, 1)), "m101")).toBe(false);
   });
 
-  it("would dirty a 6-card meld it didn't just take the pile with", () => {
+  it("would dirty a 6-card meld it didn't just take the pile with (late in the round)", () => {
     const state = setupGame({
       hands: { 1: "JK C4 D10 SK" },
       phase: "play",
-      stock: longStock,
+      stock: "S5 S6 S7",
       melds: { B: ["S3 S4 S5 S6 S7 S8 S9", "H3 H4 H5 H6 H7 H8"] },
     });
     expect(wildIn(chooseAction(projectView(state, 1)), "m101")).toBe(true);
@@ -140,11 +140,21 @@ describe("bot doesn't dirty a near-clean canasta without a clean one", () => {
     expect(wildOnMeld(chooseAction(projectView(state, 1)))).toBe(false);
   });
 
-  it("uses the wild once the team already has a clean canasta", () => {
+  it("keeps the wild mid-round even with a clean canasta: the meld can still turn clean", () => {
     const state = setupGame({
       hands: { 1: "JK C3 D9 SK S4" },
       phase: "play",
       stock: longStock,
+      melds: { B: [...sixCardMeld.B, "D3 D4 D5 D6 D7 D8 D9"] },
+    });
+    expect(wildOnMeld(chooseAction(projectView(state, 1)))).toBe(false);
+  });
+
+  it("uses the wild late in the round once the team has a clean canasta", () => {
+    const state = setupGame({
+      hands: { 1: "JK C3 D9 SK S4" },
+      phase: "play",
+      stock: "S5 S6 S7",
       melds: { B: [...sixCardMeld.B, "D3 D4 D5 D6 D7 D8 D9"] },
     });
     expect(wildOnMeld(chooseAction(projectView(state, 1)))).toBe(true);
@@ -233,5 +243,52 @@ describe("bot locks a big discard pile", () => {
 
   it("keeps the black 3 while the pile is small", () => {
     expect(discarded(chooseAction(projectView(withPile("D5 D6 H4"), 1)))).not.toBe("S3a");
+  });
+});
+
+describe("bot keeps its wilds for later and goes out with a reason", () => {
+  const cleanCanasta = "D3 D4 D5 D6 D7 D8 D9";
+  const newDirtyMeld = (action: Action) =>
+    action.type === "commitTurn" &&
+    action.plays.some((p) => p.type === "newMeld" && p.cardIds.includes("JK1"));
+
+  it("doesn't start a dirty meld mid-round", () => {
+    const state = setupGame({
+      hands: { 1: "JK H9 H10 C4 SK D2 S8" },
+      phase: "play",
+      stock: longStock,
+      melds: { B: [cleanCanasta] },
+    });
+    expect(newDirtyMeld(chooseAction(projectView(state, 1)))).toBe(false);
+  });
+
+  it("starts it near the end of the stock", () => {
+    const state = setupGame({
+      hands: { 1: "JK H9 H10 C4 SK D2 S8" },
+      phase: "play",
+      stock: "S5 S6 S7 C9 C10",
+      melds: { B: [cleanCanasta] },
+    });
+    expect(newDirtyMeld(chooseAction(projectView(state, 1)))).toBe(true);
+  });
+
+  // Seat 1 could lay H8 H9 H10 and go out by discarding S5.
+  const readyToGoOut = (theirMelds: string[]) =>
+    setupGame({
+      hands: { 1: "H8 H9 H10 S5" },
+      phase: "play",
+      stock: longStock,
+      melds: { B: [cleanCanasta], A: theirMelds },
+    });
+  const wentOut = (action: Action) =>
+    action.type === "commitTurn" &&
+    action.plays.flatMap((p) => p.cardIds).length + (action.discard ? 1 : 0) === 4;
+
+  it("goes out when the other team has no clean canasta (they take −250)", () => {
+    expect(wentOut(chooseAction(projectView(readyToGoOut(["C3 C4 C5"]), 1)))).toBe(true);
+  });
+
+  it("keeps playing when they already have a clean canasta and the stock is far from over", () => {
+    expect(wentOut(chooseAction(projectView(readyToGoOut(["C3 C4 C5 C6 C7 C8 C9"]), 1)))).toBe(false);
   });
 });

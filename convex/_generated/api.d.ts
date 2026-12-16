@@ -9,6 +9,7 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as botNames from "../botNames.js";
 import type * as cleanup from "../cleanup.js";
 import type * as crons from "../crons.js";
 import type * as devTools from "../devTools.js";
@@ -27,6 +28,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  botNames: typeof botNames;
   cleanup: typeof cleanup;
   crons: typeof crons;
   devTools: typeof devTools;

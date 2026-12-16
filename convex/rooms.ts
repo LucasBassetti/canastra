@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { createGame } from "../engine/game";
 import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { type MutationCtx, mutation, query } from "./_generated/server";
+import { drawBotNames, namesAfterJoin } from "./botNames";
 import { readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
 import { peopleAt, recordGameStart, requirePlayer, roomByCode, seatOfPlayer, touchPresence } from "./lib";
@@ -54,6 +55,18 @@ export const create = mutation({
     return code;
   },
 });
+
+/** Bot names for a new game at this table, never matching a person seated there. */
+async function drawNamesFor(ctx: MutationCtx, room: Doc<"rooms">) {
+  const seats = await Promise.all(
+    room.seats.map(async (slot) =>
+      slot.kind === "human"
+        ? { isBot: false, name: slot.name ?? (await ctx.db.get(slot.playerId))?.name ?? null }
+        : { isBot: true, name: null },
+    ),
+  );
+  return drawBotNames(seats);
+}
 
 /** A lobby seat a newcomer can take: empty, or held by a bot (people replace bots). */
 const isOpenSeat = (slot: Doc<"rooms">["seats"][number] | undefined) =>
@@ -108,7 +121,8 @@ export const replaceBot = mutation({
     const game = await ctx.db.get(room.gameId);
     if (!game) throw new ConvexError({ code: "GAME_NOT_FOUND" });
     const takeover = game.takeover.map((t, i) => (i === seat ? false : t));
-    await ctx.db.patch(game._id, { takeover, paused: false });
+    const botNames = game.botNames ? namesAfterJoin(game.botNames, seat, player.name) : undefined;
+    await ctx.db.patch(game._id, { takeover, paused: false, ...(botNames ? { botNames } : {}) });
     // A bot turn already scheduled for this seat now does nothing; schedule what comes next
     // (their absence check if it's their turn, or the next bot turn if the table was paused).
     const state = readState(game);
@@ -249,6 +263,7 @@ export const start = mutation({
       state: storedState(state),
       version: state.version,
       takeover: [false, false, false, false],
+      botNames: await drawNamesFor(ctx, room),
       lastActionAt: Date.now(),
     });
     await ctx.db.patch(room._id, { status: "playing", gameId });
@@ -283,6 +298,7 @@ export const rematch = mutation({
       state: storedState(state),
       version: state.version,
       takeover: [false, false, false, false],
+      botNames: await drawNamesFor(ctx, room),
       lastActionAt: Date.now(),
     });
     const playing = { ...room, status: "playing" as const, gameId: newGameId };
