@@ -103,7 +103,7 @@ export const view = query({
 
     const seats = await Promise.all(
       room.seats.map(async (slot, i) => {
-        if (slot.kind !== "human") return { name: null, isBot: true, takenOver: false };
+        if (slot.kind !== "human") return { name: game.botNames?.[i] ?? null, isBot: true, takenOver: false };
         const name = slot.name ?? (await ctx.db.get(slot.playerId))?.name ?? "?";
         return { name, isBot: false, takenOver: game.takeover[i] ?? false };
       }),

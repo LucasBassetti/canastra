@@ -173,7 +173,7 @@ const state = emptyRivals
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },
-  { name: "Robô 1", isBot: true, takenOver: false },
+  { name: "Marcia", isBot: true, takenOver: false },
   { name: "Maria", isBot: false, takenOver: false },
   { name: "José", isBot: false, takenOver: false },
 ];

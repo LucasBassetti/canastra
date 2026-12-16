@@ -61,10 +61,13 @@ export function GameScreen() {
   );
 }
 
-/** Bots get numbered names ("Robô 1", "Robô 2") so "Vez de Robô 2" says which one is playing. */
+/**
+ * Bots go by the name drawn for this game ("Nete"); the robot avatar marks them as bots. Games
+ * started before bots had names number them instead ("Robô 1", "Robô 2").
+ */
 function withBotNames(seats: SeatMeta[]): SeatMeta[] {
   let n = 0;
-  return seats.map((s) => (s.isBot ? { ...s, name: `${t.table.bot} ${++n}` } : s));
+  return seats.map((s) => (s.isBot ? { ...s, name: s.name ?? `${t.table.bot} ${++n}` } : s));
 }
 
 function GameTable({
