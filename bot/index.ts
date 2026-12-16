@@ -1,6 +1,6 @@
 import type { Card } from "../engine/cards";
 import { cardPoints, locksDiscardPile } from "../engine/cards";
-import { arrangeMeld, isCleanCanasta, isDirty, type Meld } from "../engine/melds";
+import { arrangeMeld, isCleanCanasta, isDirty, type Meld, meldPoints } from "../engine/melds";
 import {
   keepsACleanMeld,
   type PlayContext,
@@ -9,16 +9,18 @@ import {
   resolveTurnEnd,
 } from "../engine/plays";
 import { hasCleanCanasta } from "../engine/scoring";
-import { type Action, nextSeat, otherTeam, type Play } from "../engine/types";
+import { type Action, GO_OUT_BONUS, nextSeat, otherTeam, type Play, WINNING_SCORE } from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
-import { bestOpeningMelds } from "./opening";
+import { bestOpeningMelds, cleanestOpeningMelds } from "./opening";
 import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
 
 const LATE_GAME_STOCK = 15;
 /** From this many cards (counting the discard), a black 3 in hand goes on the pile to lock it. */
 export const LOCK_PILE_AT = 8;
+/** Only this close to the end of the stock do spare wilds go into new dirty melds. */
+const LATE_DIRTY_STOCK = 8;
 const CANASTA_SIZE = 7;
 const without = (cards: readonly Card[], used: readonly Card[]) => cards.filter((c) => !used.includes(c));
 const points = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c), 0);
@@ -118,6 +120,11 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
       // Opening through the pile: add the other melds worth the most points that still leave
       // a card to discard and one to keep (the rest of the pile joins the hand too).
       const rest = without(view.hand, withTop);
+      // Like the suggestion people get: clean melds first, and only what reaches the minimum.
+      // Wilds and spare runs stay in hand for clean canastas later.
+      const need = ctx.openingMinimum - points(withTop);
+      const cleanest = cleanestOpeningMelds(rest, keepAfterTake(view), need, withTop.length >= 7);
+      if (cleanest) candidates.push([first, ...cleanest.plays]);
       const best = bestOpeningMelds(rest, keepAfterTake(view), withTop.length >= 7);
       candidates.push([first, ...best.plays]);
       candidates.push([first, ...planNewMelds(rest, true).plays]);
@@ -201,9 +208,9 @@ function chooseCommit(view: PlayerView): Action {
       remaining = without(remaining, now);
     }
     // 2. A wild that turns a 6-card clean meld into a dirty canasta, only once the team has a
-    //    clean canasta: without one the round scores -250 whatever is on the table, and the
-    //    wild would spoil the meld closest to becoming that clean canasta.
-    if (teamHasClean) {
+    //    clean canasta (without one the round scores -250 whatever is on the table) and late in
+    //    the round: before that, the meld can still become another clean canasta.
+    if (teamHasClean && lateGame) {
       for (const meld of ctx.melds) {
         const wild = remaining.find(isWildCard);
         // The meld that took the pile's top card can't get a wild until our next turn.
@@ -224,6 +231,11 @@ function chooseCommit(view: PlayerView): Action {
   //    pile (it brings many cards); open from hand only when waiting got risky.
   const needsOpening = !ctx.opened;
   const opponentsCanGoOut = hasCleanCanasta(view.melds[otherTeam(team)]);
+  // Going out ends the round. Worth it when it catches them without a clean canasta (−250),
+  // when the stock is running out anyway, or when it wins the game; otherwise keep building.
+  const winsGame =
+    view.scores[team] + ctx.melds.reduce((sum, m) => sum + meldPoints(m), 0) + GO_OUT_BONUS >= WINNING_SCORE;
+  const goOutAllowed = lateGame || !opponentsCanGoOut || winsGame;
   const mayOpenFromHand = lateGame || opponentsCanGoOut;
   const fresh = needsOpening && !mayOpenFromHand ? { plays: [], remaining } : planNewMelds(remaining, false);
   for (const play of fresh.plays) {
@@ -248,11 +260,13 @@ function chooseCommit(view: PlayerView): Action {
   };
   if (needsOpening) {
     while (mayOpenFromHand && points(playCards(plays, view.hand)) < ctx.openingMinimum && addDirtyRun()) {}
-  } else if (lateGame) {
+  } else if (view.stockCount <= LATE_DIRTY_STOCK) {
     while (addDirtyRun()) {}
-  } else if (teamHasClean) {
-    // The clean canasta is secured: wilds now only cost points if caught in hand.
+  } else if (teamHasClean && goOutAllowed) {
+    // Wilds stay in hand for later, unless laying them lets us go out now.
+    const saved = { plays: [...plays], remaining: [...remaining] };
     while (addDirtyRun()) {}
+    if (remaining.length > 1) ({ plays, remaining } = saved);
   }
 
   if (needsOpening && points(playCards(plays, view.hand)) < ctx.openingMinimum) {
@@ -289,14 +303,14 @@ function chooseCommit(view: PlayerView): Action {
     const r = resolveTurnEnd(context(view), ps, null);
     return r.ok;
   };
-  if (remaining.length === 0 && canGoOutWith(plays)) {
+  if (goOutAllowed && remaining.length === 0 && canGoOutWith(plays)) {
     return { type: "commitTurn", plays, discard: null };
   }
   const afterPlaysHasClean = (() => {
     const r = resolveTurnEnd(context(view), plays, remaining[0]?.id ?? null);
     return r.ok ? hasCleanCanasta(r.value.melds) : false;
   })();
-  if (remaining.length === 1 && afterPlaysHasClean) {
+  if (goOutAllowed && remaining.length === 1 && afterPlaysHasClean) {
     return { type: "commitTurn", plays, discard: (remaining[0] as Card).id };
   }
   while (remaining.length < 2 && plays.length > 0) {
