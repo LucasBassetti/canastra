@@ -154,3 +154,22 @@ export function naturalExtensions(meld: Meld, hand: readonly Card[]): Card[] {
   }
   return added;
 }
+
+/**
+ * For a dirty meld whose only wild is a 2 of its own suit: how many natural cards are still
+ * missing before that 2 can go back to its own spot and the meld turns clean (2♣ 4♣ 5♣ 6♣ 7♣
+ * needs the 3♣: 1). Null for any other meld, or a canasta (a dirty canasta stays dirty).
+ */
+export function cardsToClean(cards: readonly Card[], suit: Suit | null): number | null {
+  if (suit === null || cards.length >= 7) return null;
+  const wilds = cards.filter(isWildCard);
+  if (wilds.length !== 1 || wilds[0]?.rank !== "2" || wilds[0].suit !== suit) return null;
+  const naturals = cards.filter((c) => !isWildCard(c));
+  if (naturals.some((c) => c.suit !== suit)) return null;
+  // With the 2 in its own spot the run is A-2-3… or 2-3…: every rank from 3 up to the top one.
+  const positions = new Set(naturals.map((c) => (c.rank === "A" ? 1 : (POSITION[c.rank] as number))));
+  const top = Math.max(...positions);
+  let missing = 0;
+  for (let p = 3; p <= top; p++) if (!positions.has(p)) missing++;
+  return missing;
+}

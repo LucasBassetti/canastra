@@ -14,7 +14,14 @@ import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
 import { bestOpeningMelds, cleanestOpeningMelds } from "./opening";
-import { findCleanRuns, findDirtyRun, isWildCard, naturalExtensions, positionsOf } from "./runs";
+import {
+  cardsToClean,
+  findCleanRuns,
+  findDirtyRun,
+  isWildCard,
+  naturalExtensions,
+  positionsOf,
+} from "./runs";
 
 const LATE_GAME_STOCK = 15;
 /** From this many cards (counting the discard), a black 3 in hand goes on the pile to lock it. */
@@ -189,7 +196,19 @@ function chooseCommit(view: PlayerView): Action {
   if (ctx.opened) {
     // 1. Extend our melds with natural cards.
     for (const meld of ctx.melds) {
-      const ext = naturalExtensions(meld, remaining);
+      let ext = naturalExtensions(meld, remaining);
+      // A dirty meld whose 2 can still go home and clean it: don't add cards that push that
+      // further away (2♣ 4-7♣ plus a 9♣ pins the 2♣ in the 8♣'s spot), unless the round is ending.
+      const base = meld.slots.map((s) => s.card);
+      const toClean = cardsToClean(base, meld.suit);
+      if (toClean !== null && !lateGame) {
+        const kept: Card[] = [];
+        for (const card of [...ext].sort((a, b) => positionsOf(a)[0]! - positionsOf(b)[0]!)) {
+          const after = cardsToClean([...base, ...kept, card], meld.suit);
+          if (after !== null && after <= toClean) kept.push(card);
+        }
+        ext = ext.filter((c) => kept.includes(c));
+      }
       if (ext.length === 0) continue;
       if (isCleanCanasta(meld) && !lateGame) {
         heldForCanasta.push({ meldId: meld.id, cards: ext });
