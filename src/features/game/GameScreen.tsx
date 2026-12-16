@@ -156,15 +156,18 @@ function GameTable({
         </div>
       </Dialog>
 
-      <Dialog open={menuOpen} onClose={() => setMenuOpen(false)} labelledBy="menu-title">
-        <h2 id="menu-title" className="text-center text-[24px] font-extrabold">
+      <Dialog
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        labelledBy="menu-title"
+        closeLabel={t.table.closeMenu}
+      >
+        {/* Side padding keeps the centered title clear of the ✕ in the corner. */}
+        <h2 id="menu-title" className="px-12 text-center text-[24px] leading-[44px] font-extrabold">
           {t.table.round(view.roundNumber)}
         </h2>
         <RoomCodeCard code={roomCode} />
         <div className="mt-4 flex flex-col gap-2">
-          <Button variant="secondary" onClick={() => setMenuOpen(false)}>
-            {t.table.closeMenu}
-          </Button>
           <Button variant="secondary" onClick={() => window.location.reload()}>
             {t.menu.reload}
           </Button>

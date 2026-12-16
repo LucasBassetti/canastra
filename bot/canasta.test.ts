@@ -292,3 +292,29 @@ describe("bot keeps its wilds for later and goes out with a reason", () => {
     expect(wentOut(chooseAction(projectView(readyToGoOut(["C3 C4 C5 C6 C7 C8 C9"]), 1)))).toBe(false);
   });
 });
+
+describe("bot keeps a dirty meld cleanable", () => {
+  // 2♣ 4♣ 5♣ 6♣ 7♣: the 2♣ stands in for the 3♣. A 3♣ would send it home and clean the meld.
+  const cleanable = (hand: string, stock = longStock) =>
+    setupGame({ hands: { 1: hand }, phase: "play", stock, melds: { B: ["C2 C4 C5 C6 C7", "H9 H10 HJ"] } });
+  const laidOnClubs = (action: Action) =>
+    action.type === "commitTurn"
+      ? action.plays.filter((p) => p.type === "extendMeld" && p.meldId === "m100").flatMap((p) => p.cardIds)
+      : [];
+
+  it("doesn't add a 9♣, which would pin the 2♣ in the 8♣'s spot", () => {
+    expect(laidOnClubs(chooseAction(projectView(cleanable("C9 D4 SK H5 S6"), 1)))).toEqual([]);
+  });
+
+  it("adds the 3♣ that cleans it, and an 8♣ that doesn't get in the way", () => {
+    expect(laidOnClubs(chooseAction(projectView(cleanable("C3 D4 SK H5 S6"), 1)))).toEqual(["C3a"]);
+    // 8♣ and 9♣ together would make it a 7-card dirty canasta, which can't turn clean anymore.
+    expect(laidOnClubs(chooseAction(projectView(cleanable("C8 C9 D4 SK S6"), 1)))).toEqual(["C8a"]);
+  });
+
+  it("adds the 9♣ late in the round", () => {
+    expect(laidOnClubs(chooseAction(projectView(cleanable("C9 D4 SK H5 S6", "S5 S6 S7"), 1)))).toEqual([
+      "C9a",
+    ]);
+  });
+});
