@@ -89,6 +89,15 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await guest.getByRole("button", { name: "Menu" }).click();
   const code = url.slice(-4);
   await expect(guest.getByRole("dialog").getByText(code, { exact: true })).toBeVisible();
+  await guest.screenshot({ path: ".context/screenshots/menu-x-390.png" });
+  // The ✕ in the corner closes it, and so does a tap outside.
+  await guest.getByRole("button", { name: "Fechar" }).click();
+  await expect(guest.getByRole("dialog")).toBeHidden();
+  await guest.getByRole("button", { name: "Menu" }).click();
+  await expect(guest.getByRole("dialog")).toBeVisible();
+  await guest.touchscreen.tap(6, 6);
+  await expect(guest.getByRole("dialog")).toBeHidden();
+  await guest.getByRole("button", { name: "Menu" }).click();
   await expect(guest.getByRole("button", { name: "Recarregar a página" })).toBeVisible();
   await guest.getByLabel("Link ou código da sala").fill(`Entre por este link: ${url}`);
   await guest.screenshot({ path: ".context/screenshots/menu-390.png" });
