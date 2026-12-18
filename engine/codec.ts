@@ -48,8 +48,9 @@ function unpackMeld(packed: string): Meld {
   }
   return { id, suit: (suit === "-" ? null : suit) as Meld["suit"], slots };
 }
-const packMelds = (melds: readonly Meld[]): StoredMelds => melds.map(packMeld).join("|");
-const unpackMelds = (packed: StoredMelds): Meld[] => (packed === "" ? [] : packed.split("|").map(unpackMeld));
+export const packMelds = (melds: readonly Meld[]): StoredMelds => melds.map(packMeld).join("|");
+export const unpackMelds = (packed: StoredMelds): Meld[] =>
+  packed === "" ? [] : packed.split("|").map(unpackMeld);
 
 /** An event as one short string: "seq.seat.type.payload" (cards as codes). */
 export type StoredEvent = string;

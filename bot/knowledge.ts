@@ -13,6 +13,7 @@ const COPIES = 2;
  * minus what it has since melded or discarded.
  */
 export function knownHandOf(view: PlayerView, seat: Seat): Card[] {
+  if (view.known) return view.known[seat];
   const held = new Map<string, Card>();
   for (const event of view.log) {
     if (event.seat !== seat) continue;

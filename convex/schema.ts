@@ -56,6 +56,12 @@ export default defineSchema({
      * playing an abandoned game forever. The next heartbeat from a seated player resumes it.
      */
     paused: v.optional(v.boolean()),
+    /**
+     * Cards each seat took from the discard pile this round and still holds (packed card codes,
+     * one string per seat): what bots need from the round's history, kept up to date on every
+     * save so they don't read the whole event log.
+     */
+    known: v.optional(v.array(v.string())),
     /** Each bot seat's name for this game (null for people), drawn when the game starts. */
     botNames: v.optional(v.array(v.union(v.string(), v.null()))),
     /** When the game last changed (an action, or creation). The daily cleanup uses it. */

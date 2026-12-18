@@ -1,14 +1,16 @@
-import { decodeEvent, decodeState, encodeEvent, encodeState } from "../engine/codec";
-import type { GameState } from "../engine/types";
+import { decodeState, encodeEvent, encodeState, packCards, unpackCards } from "../engine/codec";
+import { type KnownHands, noKnownHands, updateKnown } from "../engine/known";
+import type { GameEvent, GameState } from "../engine/types";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 
 /**
  * How games are stored, to keep database reads and writes small (the free plan limits them):
  * - the game document holds the state in compact form (engine/codec.ts) with only the last
  *   LOG_TAIL events of the round and the latest round summary, which is all the table needs;
- * - every event also goes to `gameEvents`, one small row each, read only by bots (who track
- *   what each player picked up and discarded this round).
+ * - what bots need from the rest of the round (the cards each seat took from the pile and still
+ *   holds) is kept up to date on the game document (`known`), so nobody reads the event log;
+ * - the events also go to `gameEvents`, one row per save, for replays and analysis only.
  */
 export const LOG_TAIL = 8;
 
@@ -18,48 +20,48 @@ export const readState = (game: Pick<Doc<"games">, "state">): GameState => decod
 export function storedState(state: GameState) {
   return encodeState({
     ...state,
-    // Only the latest round's summary is ever shown (the dialog after a round); older ones grew
-    // the document by ~300 bytes a round for nothing.
-    history: state.history.slice(-1),
+    // Only the latest round's summary is ever shown, in the dialog between rounds: keep it while
+    // that dialog is up and drop it once play resumes (~340 bytes off every read of the game).
+    history: state.status === "playing" ? [] : state.history.slice(-1),
     round: { ...state.round, log: state.round.log.slice(-LOG_TAIL) },
   });
 }
 
-/** The state with this round's whole log, for bots. */
-export async function withFullLog(ctx: QueryCtx, gameId: Id<"games">, state: GameState): Promise<GameState> {
-  const rows = await ctx.db
-    .query("gameEvents")
-    .withIndex("by_game_round", (q) => q.eq("gameId", gameId).eq("round", state.round.number))
-    .collect();
-  if (rows.length === 0) return state;
-  return { ...state, round: { ...state.round, log: rows.map((r) => decodeEvent(r.event)) } };
+/** The known hands stored on the game, or null for games saved before they were kept. */
+export function readKnown(game: Pick<Doc<"games">, "known">): KnownHands | null {
+  if (!game.known) return null;
+  return game.known.map(unpackCards) as KnownHands;
 }
 
 /**
- * Writes `next` over the game, plus a row for every event added since `prev` (the state the
- * change started from). `extra` lets callers patch other fields in the same write.
+ * Writes `next` over the game (the doc the change started from, holding `prev`), plus one row
+ * with the events added since `prev`, and keeps the known hands up to date. `extra` lets callers
+ * patch other fields in the same write.
  */
 export async function saveState(
   ctx: MutationCtx,
-  gameId: Id<"games">,
+  game: Pick<Doc<"games">, "_id" | "known">,
   prev: GameState,
   next: GameState,
   extra: Partial<Pick<Doc<"games">, "takeover" | "paused">> = {},
 ) {
   const sameRound = prev.round.number === next.round.number;
   const lastSeq = sameRound ? (prev.round.log.at(-1)?.seq ?? 0) : 0;
-  for (const event of next.round.log) {
-    if (event.seq <= lastSeq) continue;
+  const added = next.round.log.filter((event) => event.seq > lastSeq);
+  // One row per save instead of one per event: each row carries ~140 bytes of overhead.
+  if (added.length > 0) {
     await ctx.db.insert("gameEvents", {
-      gameId,
+      gameId: game._id,
       round: next.round.number,
-      seq: event.seq,
-      event: encodeEvent(event),
+      seq: (added[0] as GameEvent).seq,
+      event: added.map(encodeEvent),
     });
   }
-  await ctx.db.patch(gameId, {
+  const known = updateKnown((sameRound && readKnown(game)) || noKnownHands(), added);
+  await ctx.db.patch(game._id, {
     state: storedState(next),
     version: next.version,
+    known: known.map(packCards),
     lastActionAt: Date.now(),
     ...extra,
   });

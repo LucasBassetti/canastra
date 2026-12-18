@@ -1,6 +1,7 @@
 import type { Card } from "./cards";
 import { locksDiscardPile } from "./cards";
 import { clone } from "./clone";
+import type { KnownHands } from "./known";
 import type { Meld } from "./melds";
 import type { GameEvent, GameState, GameStatus, RoundSummary, Seat, TeamId } from "./types";
 import { teamOf } from "./types";
@@ -33,6 +34,11 @@ export type PlayerView = {
   openingMinimum: Record<TeamId, number>;
   log: GameEvent[];
   history: RoundSummary[];
+  /**
+   * Cards each seat took from the pile this round and still holds, when the caller has them
+   * (the server keeps them so bots don't need the round's whole log). See engine/known.ts.
+   */
+  known?: KnownHands;
 };
 
 export function projectView(state: GameState, seat: Seat): PlayerView {
