@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { chooseAction } from "../bot/index";
-import { encodeView } from "../engine/codec";
+import { encodeView, packMelds, unpackMelds } from "../engine/codec";
 import { applyAction } from "../engine/game";
 import { resolvePlays } from "../engine/plays";
 import { type Action, type GameState, type Play, type Seat, teamOf } from "../engine/types";
@@ -8,7 +8,7 @@ import { projectView } from "../engine/view";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, query } from "./_generated/server";
-import { readState, saveState, withFullLog } from "./gameStore";
+import { readKnown, readState, saveState } from "./gameStore";
 import { isOnline, recordRoundEnd, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
 import { actionValidator, playValidator } from "./validators";
 
@@ -84,7 +84,7 @@ async function commit(
   const result = applyAction(prev, seat as Seat, action);
   if (!result.ok) throw new ConvexError({ ...result.error });
   const version = result.state.version;
-  await saveState(ctx, game._id, prev, result.state, { takeover });
+  await saveState(ctx, game, prev, result.state, { takeover });
   await clearDraft(ctx, game._id);
   await scheduleNextStep(ctx, { ...game, state: result.state, version, takeover }, room);
 }
@@ -162,15 +162,19 @@ async function clearDraft(ctx: MutationCtx, gameId: Id<"games">) {
 
 /** The melds the player on turn is laying down (shown live to the table), or null. */
 export const draft = query({
-  args: { token: v.string(), gameId: v.id("games") },
-  handler: async (ctx, { token, gameId }) => {
+  // `compact`: the device unpacks the melds itself (cards as short codes). Older app versions
+  // don't send it and get full melds, unpacked here (no extra database reads).
+  args: { token: v.string(), gameId: v.id("games"), compact: v.optional(v.boolean()) },
+  handler: async (ctx, { token, gameId, compact }) => {
     await requirePlayer(ctx, token);
     const doc = await ctx.db
       .query("drafts")
       .withIndex("by_game", (q) => q.eq("gameId", gameId))
       .unique();
     if (!doc) return null;
-    return { seat: doc.seat, team: doc.team, melds: doc.melds, newMeldIds: doc.newMeldIds };
+    const packed = typeof doc.melds === "string";
+    const melds = compact || !packed ? doc.melds : unpackMelds(doc.melds);
+    return { seat: doc.seat, team: doc.team, melds, newMeldIds: doc.newMeldIds };
   },
 });
 
@@ -198,7 +202,15 @@ export const setDraft = mutation({
       .query("drafts")
       .withIndex("by_game", (q) => q.eq("gameId", gameId))
       .unique();
-    const doc = { gameId, seat, team: preview.team, melds: preview.melds, newMeldIds: preview.newMeldIds };
+    // Packed (cards as 2-character codes): about a tenth of the size, and every other player's
+    // draft query reads it again on each change.
+    const doc = {
+      gameId,
+      seat,
+      team: preview.team,
+      melds: packMelds(preview.melds),
+      newMeldIds: preview.newMeldIds,
+    };
     if (existing) await ctx.db.replace(existing._id, doc);
     else await ctx.db.insert("drafts", doc);
   },
@@ -280,13 +292,14 @@ export const botTurn = internalMutation({
 
     // The whole turn in one write (draw, then lay down and discard): half the writes, and the
     // table's views reload once per bot turn instead of twice.
-    // Bots read the whole round's log (what each player picked up and discarded).
-    const full = await withFullLog(ctx, gameId, state);
-    let current = full;
+    // What each player picked up from the pile this round comes from the game document
+    // (games saved before it was kept fall back to the log tail they carry).
+    const known = readKnown(game) ?? undefined;
+    let current = state;
     const actions: Action[] = [];
     for (let step = 0; step < 4; step++) {
       if (current.status !== "playing" || current.round.turnSeat !== seat) break;
-      const view = projectView(current, seat as Seat);
+      const view = { ...projectView(current, seat as Seat), known };
       let action = chooseAction(view);
       let result = applyAction(current, seat as Seat, action);
       if (!result.ok) {
@@ -304,7 +317,7 @@ export const botTurn = internalMutation({
       actions.push(action);
     }
     if (actions.length === 0) return;
-    await saveState(ctx, game._id, full, current);
+    await saveState(ctx, game, state, current);
     await clearDraft(ctx, game._id);
     await scheduleNextStep(ctx, { ...game, state: current, version: current.version }, room);
   },

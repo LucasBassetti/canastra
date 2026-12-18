@@ -94,6 +94,6 @@ export const emptyStock = internalMutation({
       version: state.version + 1,
       round: { ...state.round, stock: [], stockExhausted: true },
     };
-    await saveState(ctx, gameId, state, next);
+    await saveState(ctx, game, state, next);
   },
 });

@@ -2,7 +2,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeView } from "../engine/codec";
+import { decodeView, unpackMelds } from "../engine/codec";
 import { arrangeMeld } from "../engine/melds";
 import { cardsOf } from "../engine/testing";
 import { api, internal } from "./_generated/api";
@@ -346,12 +346,12 @@ describe("bot names", () => {
 });
 
 describe("storage", () => {
-  it("keeps the game document compact and every event in its own row", async () => {
+  it("keeps the game document compact, the known hands on it and the events in one row per save", async () => {
     const { t, gameId } = await setupRoomWithBots();
     await runBots(t);
-    const { doc, events } = await t.run(async (ctx) => ({
+    const { doc, rows } = await t.run(async (ctx) => ({
       doc: (await ctx.db.get(gameId))!,
-      events: await ctx.db
+      rows: await ctx.db
         .query("gameEvents")
         .withIndex("by_game_round", (q) => q.eq("gameId", gameId).eq("round", 1))
         .collect(),
@@ -361,8 +361,14 @@ describe("storage", () => {
     // Each hand is one string of 2-character card codes.
     expect(typeof stored.round.hands[0]).toBe("string");
     expect(stored.round.log.length).toBeLessThanOrEqual(LOG_TAIL);
-    expect(events.length).toBeGreaterThanOrEqual(stored.round.log.length);
-    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
+    // No round summary while a round is being played (it's only shown between rounds).
+    expect((doc.state as { history: unknown[] }).history).toEqual([]);
+    // Bots read what each seat took from the pile here, not from the event rows.
+    expect(doc.known).toHaveLength(4);
+    // A bot's whole turn (draw, melds, discard) is one row; the sequence has no gaps.
+    const events = rows.flatMap((r) => (Array.isArray(r.event) ? r.event : [r.event]) as string[]);
+    expect(rows.length).toBeLessThan(events.length);
+    expect(events.map((e) => Number(e.split(".")[0]))).toEqual(events.map((_, i) => i + 1));
     // The table still sees full cards and the latest events.
     const { view } = await viewOf(t, { token: TOKEN, gameId });
     expect(view.hand[0]?.rank).toBeDefined();
@@ -516,6 +522,12 @@ describe("live drafts", () => {
     expect(draft?.newMeldIds).toHaveLength(1);
     const melds = draft?.melds as Array<{ slots: Array<{ card: { id: string } }> }>;
     expect(melds.at(-1)?.slots.map((s) => s.card.id)).toEqual(["H3a", "H4a", "H5a"]);
+    // Current app versions get the melds packed and unpack them on the device.
+    const compact = await t.query(api.games.draft, { token: TOKEN, gameId, compact: true });
+    const packed = compact?.melds as string;
+    expect(typeof packed).toBe("string");
+    expect(unpackMelds(packed)).toEqual(melds);
+    expect(packed.length).toBeLessThan(JSON.stringify(melds).length / 5);
   });
 
   it("ignores an invalid layout and clears when emptied", async () => {

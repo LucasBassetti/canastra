@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { decodeView, type WireView } from "../../../engine/codec";
+import { decodeView, unpackMelds, type WireView } from "../../../engine/codec";
 import type { Action } from "../../../engine/types";
 import type { PlayerView } from "../../../engine/view";
 import { t } from "../../i18n/pt-BR";
@@ -27,7 +27,18 @@ export function GameScreen() {
   const { gameId } = useParams();
   const id = gameId as Id<"games">;
   const data = useQuery(api.games.view, { token: getToken(), gameId: id, compact: true });
-  const draft = useQuery(api.games.draft, { token: getToken(), gameId: id });
+  const packedDraft = useQuery(api.games.draft, { token: getToken(), gameId: id, compact: true });
+  // The server sends the draft's melds packed (cards as short codes); unpack once per change.
+  const draft = useMemo(
+    () =>
+      packedDraft
+        ? {
+            ...packedDraft,
+            melds: typeof packedDraft.melds === "string" ? unpackMelds(packedDraft.melds) : packedDraft.melds,
+          }
+        : packedDraft,
+    [packedDraft],
+  );
   const navigate = useNavigate();
   // The server sends a compact view (cards as short codes); decode once per update.
   const wireView = data?.view as WireView | undefined;
