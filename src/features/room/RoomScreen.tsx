@@ -205,7 +205,7 @@ function SideOption(props: {
 
 function Lobby({ room }: { room: RoomInfo }) {
   const navigate = useNavigate();
-  usePresence();
+  usePresence(room.code);
   const token = getToken();
   const code = room.code;
   const moveSeat = useMutation(api.rooms.moveSeat);
@@ -671,11 +671,11 @@ function OpenInAppTip({ code }: { code: string }) {
 
 /** While in the lobby, tells the server this person is here (the open tables list shows only
  * tables with someone online). */
-function usePresence() {
+function usePresence(code: string) {
   const beat = useMutation(api.players.heartbeat);
   useEffect(() => {
     const send = () => {
-      if (document.visibilityState === "visible") void beat({ token: getToken() }).catch(() => {});
+      if (document.visibilityState === "visible") void beat({ token: getToken(), code }).catch(() => {});
     };
     send();
     const timer = setInterval(send, 30_000);
@@ -684,5 +684,5 @@ function usePresence() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", send);
     };
-  }, [beat]);
+  }, [beat, code]);
 }

@@ -6,7 +6,7 @@ import { drawBotNames, namesAfterJoin } from "./botNames";
 import { readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
 import {
-  isOnline,
+  ONLINE_WINDOW_MS,
   peopleAt,
   playerByToken,
   recordGameStart,
@@ -358,6 +358,8 @@ export const get = query({
 
 /** A lobby nobody started for this long is no longer offered in the list. */
 const LOBBY_LISTED_MS = 3 * 60 * 60 * 1000;
+/** A game with no move for this long is no longer offered in the list. */
+const GAME_LISTED_MS = 10 * 60 * 1000;
 /** A request the host didn't answer for this long counts as gone. */
 export const REQUEST_TTL_MS = 10 * 60 * 1000;
 
@@ -402,17 +404,18 @@ export const listOpen = query({
         (r.status === "playing" || now - r._creationTime < LOBBY_LISTED_MS) &&
         r.seats.some((s) => s.kind === "human"),
     );
-    // Only tables with someone there right now (heartbeats from the lobby or the game). The
-    // device loads this once and refreshes it now and then, so presence changes don't make it
-    // re-run for every viewer.
+    // Only tables in use right now, judged per table (someone online elsewhere doesn't count):
+    // a lobby with a recent heartbeat from it, or a game with a recent move that isn't paused.
+    // The device loads this once and refreshes it now and then, so it doesn't re-run on
+    // every move or heartbeat.
     const active = [];
     for (const room of rooms) {
-      for (const slot of room.seats) {
-        if (slot.kind === "human" && (await isOnline(ctx, slot.playerId))) {
-          active.push(room);
-          break;
-        }
+      if (room.status === "lobby") {
+        if (room.activeAt !== undefined && now - room.activeAt < ONLINE_WINDOW_MS) active.push(room);
+        continue;
       }
+      const game = room.gameId ? await ctx.db.get(room.gameId) : null;
+      if (game && !game.paused && now - (game.lastActionAt ?? 0) < GAME_LISTED_MS) active.push(room);
     }
     const mine = await ctx.db
       .query("joinRequests")

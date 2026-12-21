@@ -46,6 +46,8 @@ export default defineSchema({
     private: v.optional(v.boolean()),
     /** The game is paused because nobody was online: the table doesn't show in the list. */
     idle: v.optional(v.boolean()),
+    /** Last heartbeat from someone in this lobby (the open tables list shows recent ones). */
+    activeAt: v.optional(v.number()),
   })
     .index("by_code", ["code"])
     .index("by_status", ["status"]),
