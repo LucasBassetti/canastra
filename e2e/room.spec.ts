@@ -167,3 +167,78 @@ test("people change seats, and the host arranges and removes them", async ({ bro
   await hostCtx.close();
   await guestCtx.close();
 });
+
+test("someone asks to sit at a public table from the list; the host lets them in", async ({ browser }) => {
+  // Other specs leave tables behind on the local backend: a name only this run uses.
+  const ana = `Teste A${Date.now().toString(36).slice(-5)}`;
+  const hostCtx = await browser.newContext(phone);
+  const host = await hostCtx.newPage();
+  await host.goto("/");
+  await host.getByLabel("Como você se chama?").fill(ana);
+  await host.getByRole("button", { name: "Continuar" }).click();
+  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
+  await expect(host.getByRole("switch", { name: /Aparecer em Mesas abertas/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await host.screenshot({ path: ".context/screenshots/tables-lobby-switch-390.png" });
+  await host.getByRole("button", { name: "Completar com robôs" }).click();
+  await host.getByRole("button", { name: "Começar partida" }).click();
+  await expect(host.getByRole("region", { name: "Sua mão" })).toBeVisible();
+
+  const guestCtx = await browser.newContext(phone);
+  const guest = await guestCtx.newPage();
+  await guest.goto("/");
+  await guest.getByLabel("Como você se chama?").fill("Teste Beto");
+  await guest.getByRole("button", { name: "Continuar" }).click();
+  await guest.getByRole("button", { name: "Ver mesas abertas" }).click();
+  const row = guest.getByRole("listitem").filter({ hasText: `Mesa de ${ana}` });
+  await expect(row).toContainText("1/4");
+  await expect(row).toContainText("Jogando");
+  await guest.screenshot({ path: ".context/screenshots/tables-list-390.png" });
+  await row.getByRole("button", { name: "Pedir pra entrar" }).click();
+  await expect(guest.getByText(`Esperando ${ana} responder…`)).toBeVisible();
+  await guest.screenshot({ path: ".context/screenshots/tables-waiting-390.png" });
+
+  // The host is asked in the middle of the game.
+  const prompt = host.getByRole("alertdialog", { name: "Teste Beto quer entrar na sua mesa" });
+  await expect(prompt).toBeVisible();
+  await host.screenshot({ path: ".context/screenshots/tables-host-prompt-390.png" });
+  await prompt.getByRole("button", { name: "Deixar entrar" }).click();
+  await expect(prompt).toBeHidden();
+
+  // Approved: the guest picks a free seat (a bot's) and lands at the table.
+  await expect(guest.getByText(/A partida já começou/)).toBeVisible();
+  await guest.screenshot({ path: ".context/screenshots/tables-choose-seat-390.png" });
+  await guest.getByRole("button", { name: `Jogar com ${ana}` }).click();
+  await expect(guest.getByRole("region", { name: "Sua mão" })).toBeVisible();
+  await expect(host.locator("section[aria-labelledby='team-us']").getByText("Teste Beto")).toBeVisible();
+
+  await hostCtx.close();
+  await guestCtx.close();
+});
+
+test("a private table doesn't show in the list", async ({ browser }) => {
+  const hostCtx = await browser.newContext(phone);
+  const host = await hostCtx.newPage();
+  await host.goto("/");
+  const priv = `Teste P${Date.now().toString(36).slice(-5)}`;
+  await host.getByLabel("Como você se chama?").fill(priv);
+  await host.getByRole("button", { name: "Continuar" }).click();
+  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await host.getByRole("switch", { name: /Aparecer em Mesas abertas/ }).click();
+  await expect(host.getByRole("switch", { name: /Aparecer em Mesas abertas/ })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+
+  const guest = await (await browser.newContext(phone)).newPage();
+  await guest.goto("/");
+  await guest.getByLabel("Como você se chama?").fill("Teste Olho");
+  await guest.getByRole("button", { name: "Continuar" }).click();
+  await guest.getByRole("button", { name: "Ver mesas abertas" }).click();
+  await expect(guest.getByRole("heading", { name: "Mesas abertas" })).toBeVisible();
+  await expect(guest.getByText(`Mesa de ${priv}`)).toBeHidden();
+  await hostCtx.close();
+});

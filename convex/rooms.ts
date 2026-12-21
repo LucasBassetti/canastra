@@ -5,7 +5,16 @@ import { type MutationCtx, mutation, query } from "./_generated/server";
 import { drawBotNames, namesAfterJoin } from "./botNames";
 import { readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
-import { peopleAt, recordGameStart, requirePlayer, roomByCode, seatOfPlayer, touchPresence } from "./lib";
+import {
+  isOnline,
+  peopleAt,
+  playerByToken,
+  recordGameStart,
+  requirePlayer,
+  roomByCode,
+  seatOfPlayer,
+  touchPresence,
+} from "./lib";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: easy to read aloud
 const CODE_LENGTH = 4;
@@ -114,7 +123,7 @@ export const replaceBot = mutation({
 
     const seats = [...room.seats];
     seats[seat] = { kind: "human", playerId: player._id, name: player.name };
-    await ctx.db.patch(room._id, { seats });
+    await ctx.db.patch(room._id, { seats, idle: false });
     await touchPresence(ctx, player._id);
     await recordGameStart(ctx, [player._id]);
 
@@ -338,8 +347,176 @@ export const get = query({
       status: room.status,
       gameId: room.gameId ?? null,
       isHost: room.hostPlayerId === player._id,
+      isPrivate: room.private === true,
       mySeat: seatOfPlayer(room, player._id),
       seats,
     };
+  },
+});
+
+// ------------------------------------------------------------------ open tables
+
+/** A lobby nobody started for this long is no longer offered in the list. */
+const LOBBY_LISTED_MS = 3 * 60 * 60 * 1000;
+/** A request the host didn't answer for this long counts as gone. */
+export const REQUEST_TTL_MS = 10 * 60 * 1000;
+
+const openSeats = (room: Doc<"rooms">) => room.seats.filter((s) => s.kind !== "human").length;
+
+/** Host only, lobby or game: public tables show in the open tables list (the default). */
+export const setPrivate = mutation({
+  args: { token: v.string(), code: v.string(), private: v.boolean() },
+  handler: async (ctx, { token, code, private: isPrivate }) => {
+    const player = await requirePlayer(ctx, token);
+    const room = await roomByCode(ctx, code);
+    requireHost(room, player);
+    await ctx.db.patch(room._id, { private: isPrivate });
+  },
+});
+
+/**
+ * Public tables being set up or played: the host's name, how many people sit there and whether
+ * a seat is free (empty, or a bot's). The code isn't sent: people ask to sit and the host lets
+ * them in, except at their own table.
+ */
+export const listOpen = query({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const player = await requirePlayer(ctx, token);
+    const now = Date.now();
+    const rooms = [
+      ...(await ctx.db
+        .query("rooms")
+        .withIndex("by_status", (q) => q.eq("status", "lobby"))
+        .order("desc")
+        .take(30)),
+      ...(await ctx.db
+        .query("rooms")
+        .withIndex("by_status", (q) => q.eq("status", "playing"))
+        .order("desc")
+        .take(30)),
+    ].filter(
+      (r) =>
+        !r.private &&
+        !r.idle &&
+        (r.status === "playing" || now - r._creationTime < LOBBY_LISTED_MS) &&
+        r.seats.some((s) => s.kind === "human"),
+    );
+    // Only tables with someone there right now (heartbeats from the lobby or the game). The
+    // device loads this once and refreshes it now and then, so presence changes don't make it
+    // re-run for every viewer.
+    const active = [];
+    for (const room of rooms) {
+      for (const slot of room.seats) {
+        if (slot.kind === "human" && (await isOnline(ctx, slot.playerId))) {
+          active.push(room);
+          break;
+        }
+      }
+    }
+    const mine = await ctx.db
+      .query("joinRequests")
+      .withIndex("by_player", (q) => q.eq("playerId", player._id))
+      .collect();
+    return active
+      .map((room) => {
+        const people = room.seats.filter((s) => s.kind === "human");
+        const host = people.find((s) => s.kind === "human" && s.playerId === room.hostPlayerId);
+        const seated = seatOfPlayer(room, player._id) !== -1;
+        const request = mine.find((r) => r.roomId === room._id && now - r._creationTime < REQUEST_TTL_MS);
+        return {
+          roomId: room._id,
+          hostName: (host?.kind === "human" ? host.name : undefined) ?? "?",
+          people: people.length,
+          playing: room.status === "playing",
+          hasSeat: openSeats(room) > 0,
+          // Their own table: no need to ask.
+          code: seated ? room.code : null,
+          requested: request?.status === "pending",
+        };
+      })
+      .sort((a, b) => Number(b.hasSeat) - Number(a.hasSeat));
+  },
+});
+
+/** Asks the host of a public table for a seat. Returns the request to follow. */
+export const requestJoin = mutation({
+  args: { token: v.string(), roomId: v.id("rooms") },
+  handler: async (ctx, { token, roomId }) => {
+    const player = await requirePlayer(ctx, token);
+    const room = await ctx.db.get(roomId);
+    if (!room || room.status === "finished" || room.private)
+      throw new ConvexError({ code: "ROOM_NOT_FOUND" });
+    if (openSeats(room) === 0) throw new ConvexError({ code: "ROOM_FULL" });
+    const now = Date.now();
+    const earlier = (
+      await ctx.db
+        .query("joinRequests")
+        .withIndex("by_player", (q) => q.eq("playerId", player._id))
+        .collect()
+    ).filter((r) => r.roomId === roomId);
+    const pending = earlier.find((r) => r.status === "pending" && now - r._creationTime < REQUEST_TTL_MS);
+    if (pending) return pending._id;
+    for (const r of earlier) await ctx.db.delete(r._id);
+    return await ctx.db.insert("joinRequests", {
+      roomId,
+      hostPlayerId: room.hostPlayerId,
+      playerId: player._id,
+      name: player.name,
+      status: "pending",
+    });
+  },
+});
+
+/** The asker follows their request: once approved, the table's code to sit with. */
+export const myRequest = query({
+  args: { token: v.string(), requestId: v.id("joinRequests") },
+  handler: async (ctx, { token, requestId }) => {
+    const player = await requirePlayer(ctx, token);
+    const request = await ctx.db.get(requestId);
+    if (!request || request.playerId !== player._id) return null;
+    const room = await ctx.db.get(request.roomId);
+    if (!room || room.status === "finished") return { status: "gone" as const, code: null };
+    if (request.status === "pending" && Date.now() - request._creationTime >= REQUEST_TTL_MS)
+      return { status: "gone" as const, code: null };
+    return { status: request.status, code: request.status === "approved" ? room.code : null };
+  },
+});
+
+export const cancelRequest = mutation({
+  args: { token: v.string(), requestId: v.id("joinRequests") },
+  handler: async (ctx, { token, requestId }) => {
+    const player = await requirePlayer(ctx, token);
+    const request = await ctx.db.get(requestId);
+    if (request && request.playerId === player._id) await ctx.db.delete(requestId);
+  },
+});
+
+/** For the host, wherever they are in the app: people waiting for an answer. */
+export const pendingRequests = query({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    // Shown on every screen, also before the device registers: no player, no requests.
+    const player = await playerByToken(ctx, token);
+    if (!player) return [];
+    const now = Date.now();
+    const pending = await ctx.db
+      .query("joinRequests")
+      .withIndex("by_host_status", (q) => q.eq("hostPlayerId", player._id).eq("status", "pending"))
+      .take(10);
+    return pending
+      .filter((r) => now - r._creationTime < REQUEST_TTL_MS)
+      .map((r) => ({ requestId: r._id, name: r.name }));
+  },
+});
+
+/** The host lets someone in (they then pick a free seat) or refuses. */
+export const answerRequest = mutation({
+  args: { token: v.string(), requestId: v.id("joinRequests"), approve: v.boolean() },
+  handler: async (ctx, { token, requestId, approve }) => {
+    const player = await requirePlayer(ctx, token);
+    const request = await ctx.db.get(requestId);
+    if (!request || request.hostPlayerId !== player._id || request.status !== "pending") return;
+    await ctx.db.patch(requestId, { status: approve ? "approved" : "refused" });
   },
 });

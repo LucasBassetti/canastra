@@ -42,7 +42,25 @@ export default defineSchema({
     seats: v.array(seatSlot),
     status: v.union(v.literal("lobby"), v.literal("playing"), v.literal("finished")),
     gameId: v.optional(v.id("games")),
-  }).index("by_code", ["code"]),
+    /** Left out of the open tables list (only people with the link or code can sit). */
+    private: v.optional(v.boolean()),
+    /** The game is paused because nobody was online: the table doesn't show in the list. */
+    idle: v.optional(v.boolean()),
+  })
+    .index("by_code", ["code"])
+    .index("by_status", ["status"]),
+
+  /** Someone asked, from the open tables list, to sit at a table. The host approves or refuses. */
+  joinRequests: defineTable({
+    roomId: v.id("rooms"),
+    hostPlayerId: v.id("players"),
+    playerId: v.id("players"),
+    name: v.string(),
+    status: v.union(v.literal("pending"), v.literal("approved"), v.literal("refused")),
+  })
+    .index("by_host_status", ["hostPlayerId", "status"])
+    .index("by_room", ["roomId"])
+    .index("by_player", ["playerId"]),
 
   games: defineTable({
     roomId: v.id("rooms"),
