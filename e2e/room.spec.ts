@@ -242,3 +242,28 @@ test("a private table doesn't show in the list", async ({ browser }) => {
   await expect(guest.getByText(`Mesa de ${priv}`)).toBeHidden();
   await hostCtx.close();
 });
+
+for (const [width, height] of [
+  [390, 844],
+  [375, 667],
+  [360, 780],
+]) {
+  test(`the home screen fits without scrolling, code first (${width}x${height})`, async ({ browser }) => {
+    const ctx = await browser.newContext({ ...phone, viewport: { width, height } });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await expect(page.getByLabel("Como você se chama?")).toBeVisible();
+    const overflow = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(await overflow()).toBe(0);
+    await page.getByLabel("Como você se chama?").fill("Teste Inicio");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    const code = page.getByLabel("Código da mesa");
+    const create = page.getByRole("button", { name: "Criar mesa" });
+    await expect(code).toBeVisible();
+    expect(await overflow()).toBe(0);
+    // The code comes before the other ways in.
+    expect((await code.boundingBox())!.y).toBeLessThan((await create.boundingBox())!.y);
+    await expect(page.getByRole("button", { name: "Ver mesas abertas" })).toBeInViewport();
+    await ctx.close();
+  });
+}
