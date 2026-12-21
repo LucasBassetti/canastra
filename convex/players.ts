@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { NAME_MAX_LENGTH, playerByToken, requirePlayer, touchPresence } from "./lib";
+import { NAME_MAX_LENGTH, playerByToken, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
 
 /** Creates the anonymous player for this device token, or renames it. */
 export const upsert = mutation({
@@ -28,9 +28,18 @@ export const me = query({
 
 /** Called every ~20s by open clients; lets the server tell absent players apart. */
 export const heartbeat = mutation({
-  args: { token: v.string() },
-  handler: async (ctx, { token }) => {
+  // `code`: the lobby they're in, marked active for the open tables list.
+  args: { token: v.string(), code: v.optional(v.string()) },
+  handler: async (ctx, { token, code }) => {
     const player = await requirePlayer(ctx, token);
     await touchPresence(ctx, player._id);
+    if (!code) return;
+    const room = await ctx.db
+      .query("rooms")
+      .withIndex("by_code", (q) => q.eq("code", code.toUpperCase()))
+      .unique();
+    if (room && room.status === "lobby" && seatOfPlayer(room, player._id) !== -1) {
+      await ctx.db.patch(room._id, { activeAt: Date.now() });
+    }
   },
 });

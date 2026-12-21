@@ -354,17 +354,36 @@ describe("open tables", () => {
     await t.mutation(api.players.upsert, { token: TOKEN_3, name: "Caio" });
     const code = await t.mutation(api.rooms.create, { token: TOKEN });
     // The host is in the lobby: its heartbeat marks the table active.
-    await t.mutation(api.players.heartbeat, { token: TOKEN });
+    await t.mutation(api.players.heartbeat, { token: TOKEN, code });
     return { t, code };
   }
 
-  it("lists only tables with someone online", async () => {
-    const { t } = await hostWithTable();
+  it("lists a lobby only while someone is in it", async () => {
+    const { t, code } = await hostWithTable();
     expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(1);
     vi.advanceTimersByTime(2 * 60_000); // the host closed the app
     expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(0);
+    // Online somewhere else (no code) doesn't bring the table back; being in the lobby does.
     await t.mutation(api.players.heartbeat, { token: TOKEN });
+    expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(0);
+    await t.mutation(api.players.heartbeat, { token: TOKEN, code });
     expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(1);
+  });
+
+  it("drops a game nobody played for a while, even with its host playing another one", async () => {
+    const { t, gameId } = await setupRoomWithBots();
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(1);
+    // The host left this game; it stopped moving (or got paused).
+    await t.run((ctx) => ctx.db.patch(gameId, { lastActionAt: Date.now() - 30 * 60_000 }));
+    // ...and opened a new table, so they're online.
+    const code2 = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.players.heartbeat, { token: TOKEN, code: code2 });
+    const list = await t.query(api.rooms.listOpen, { token: TOKEN_2 });
+    expect(list).toHaveLength(1);
+    expect(list[0]?.playing).toBe(false);
+    await t.run((ctx) => ctx.db.patch(gameId, { lastActionAt: Date.now(), paused: true }));
+    expect((await t.query(api.rooms.listOpen, { token: TOKEN_2 })).filter((r) => r.playing)).toHaveLength(0);
   });
 
   it("lists public tables with the host, people and a free seat, without the code", async () => {
