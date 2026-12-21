@@ -262,6 +262,7 @@ export const heartbeat = mutation({
     const tookBack = game.takeover[seat] === true;
     const takeover = game.takeover.map((t, i) => (i === seat ? false : t));
     await ctx.db.patch(game._id, { takeover, paused: false });
+    if (room.idle) await ctx.db.patch(room._id, { idle: false });
     // Resume a paused table, or hand the turn back to the player who just returned.
     if (state.status === "playing" && (game.paused || (tookBack && state.round.turnSeat === seat))) {
       await scheduleNextStep(ctx, { ...game, takeover, paused: false }, room);
@@ -287,6 +288,7 @@ export const botTurn = internalMutation({
     if (room.seats[seat]?.kind !== "bot" && !game.takeover[seat]) return;
     if (!(await anyoneOnline(ctx, room))) {
       await ctx.db.patch(game._id, { paused: true });
+      await ctx.db.patch(room._id, { idle: true });
       return;
     }
 

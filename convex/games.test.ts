@@ -345,6 +345,99 @@ describe("bot names", () => {
   });
 });
 
+describe("open tables", () => {
+  const TOKEN_3 = "token-third-000000003";
+  async function hostWithTable() {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Ana" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    await t.mutation(api.players.upsert, { token: TOKEN_3, name: "Caio" });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    // The host is in the lobby: its heartbeat marks the table active.
+    await t.mutation(api.players.heartbeat, { token: TOKEN });
+    return { t, code };
+  }
+
+  it("lists only tables with someone online", async () => {
+    const { t } = await hostWithTable();
+    expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(1);
+    vi.advanceTimersByTime(2 * 60_000); // the host closed the app
+    expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(0);
+    await t.mutation(api.players.heartbeat, { token: TOKEN });
+    expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(1);
+  });
+
+  it("lists public tables with the host, people and a free seat, without the code", async () => {
+    const { t, code } = await hostWithTable();
+    const list = await t.query(api.rooms.listOpen, { token: TOKEN_2 });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ hostName: "Ana", people: 1, playing: false, hasSeat: true, code: null });
+    // The host sees their own table with its code.
+    expect((await t.query(api.rooms.listOpen, { token: TOKEN }))[0]?.code).toBe(code);
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: true });
+    expect(await t.query(api.rooms.listOpen, { token: TOKEN_2 })).toHaveLength(0);
+    await expect(t.mutation(api.rooms.setPrivate, { token: TOKEN_2, code, private: false })).rejects.toThrow(
+      /HOST_ONLY/,
+    );
+  });
+
+  it("asks, the host approves, and the asker gets the code to pick a seat", async () => {
+    const { t, code } = await hostWithTable();
+    const [table] = await t.query(api.rooms.listOpen, { token: TOKEN_2 });
+    const requestId = await t.mutation(api.rooms.requestJoin, { token: TOKEN_2, roomId: table!.roomId });
+    // Asking twice keeps one request.
+    expect(await t.mutation(api.rooms.requestJoin, { token: TOKEN_2, roomId: table!.roomId })).toBe(
+      requestId,
+    );
+    expect(await t.query(api.rooms.myRequest, { token: TOKEN_2, requestId })).toEqual({
+      status: "pending",
+      code: null,
+    });
+    expect((await t.query(api.rooms.listOpen, { token: TOKEN_2 }))[0]?.requested).toBe(true);
+
+    const pending = await t.query(api.rooms.pendingRequests, { token: TOKEN });
+    expect(pending).toEqual([{ requestId, name: "Beto" }]);
+    // Only the host can answer.
+    await t.mutation(api.rooms.answerRequest, { token: TOKEN_3, requestId, approve: true });
+    expect((await t.query(api.rooms.myRequest, { token: TOKEN_2, requestId }))?.status).toBe("pending");
+
+    await t.mutation(api.rooms.answerRequest, { token: TOKEN, requestId, approve: true });
+    expect(await t.query(api.rooms.myRequest, { token: TOKEN_2, requestId })).toEqual({
+      status: "approved",
+      code,
+    });
+    expect(await t.query(api.rooms.pendingRequests, { token: TOKEN })).toEqual([]);
+  });
+
+  it("a refused request says so, and a full table can't be asked for", async () => {
+    const { t, code } = await hostWithTable();
+    const [table] = await t.query(api.rooms.listOpen, { token: TOKEN_2 });
+    const requestId = await t.mutation(api.rooms.requestJoin, { token: TOKEN_2, roomId: table!.roomId });
+    await t.mutation(api.rooms.answerRequest, { token: TOKEN, requestId, approve: false });
+    expect((await t.query(api.rooms.myRequest, { token: TOKEN_2, requestId }))?.status).toBe("refused");
+
+    for (const [token, seat] of [
+      [TOKEN_2, 1],
+      [TOKEN_3, 2],
+    ] as const)
+      await t.mutation(api.rooms.join, { token, code, seat });
+    await t.mutation(api.players.upsert, { token: "token-fourth-00000004", name: "Duda" });
+    await t.mutation(api.rooms.join, { token: "token-fourth-00000004", code, seat: 3 });
+    expect((await t.query(api.rooms.listOpen, { token: TOKEN })).at(0)?.hasSeat).toBe(false);
+    await t.mutation(api.players.upsert, { token: "token-fifth-000000005", name: "Eva" });
+    await expect(
+      t.mutation(api.rooms.requestJoin, { token: "token-fifth-000000005", roomId: table!.roomId }),
+    ).rejects.toThrow(/ROOM_FULL/);
+  });
+
+  it("a game in progress with bots stays listed with a free seat", async () => {
+    const { t } = await setupRoomWithBots();
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    const [table] = await t.query(api.rooms.listOpen, { token: TOKEN_2 });
+    expect(table).toMatchObject({ playing: true, people: 1, hasSeat: true });
+  });
+});
+
 describe("storage", () => {
   it("keeps the game document compact, the known hands on it and the events in one row per save", async () => {
     const { t, gameId } = await setupRoomWithBots();

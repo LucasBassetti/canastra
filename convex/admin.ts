@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { deleteGame } from "./cleanup";
+import { deleteGame, deleteRoom } from "./cleanup";
 import { isOnline } from "./lib";
 
 const BATCH = 400;
@@ -22,6 +22,7 @@ export const wipeGameData = internalMutation({
       gameEvents: 0,
       gameActions: 0,
       drafts: 0,
+      joinRequests: 0,
       games: 0,
       rooms: 0,
       presence: 0,
@@ -36,7 +37,15 @@ export const wipeGameData = internalMutation({
     }
     budget -= counts.scheduled;
 
-    for (const table of ["gameEvents", "gameActions", "drafts", "games", "rooms", "presence"] as const) {
+    for (const table of [
+      "gameEvents",
+      "gameActions",
+      "drafts",
+      "joinRequests",
+      "games",
+      "rooms",
+      "presence",
+    ] as const) {
       if (budget <= 0) break;
       const docs = await ctx.db.query(table).take(budget);
       for (const doc of docs) await ctx.db.delete(doc._id);
@@ -97,7 +106,7 @@ export const deleteTestData = internalMutation({
           games++;
         }
       }
-      await ctx.db.delete(room._id);
+      await deleteRoom(ctx, room._id);
       rooms++;
     }
 

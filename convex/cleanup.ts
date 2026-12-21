@@ -35,7 +35,7 @@ export const deleteOldGames = internalMutation({
       games++;
       const room = await ctx.db.get(game.roomId);
       if (room && (room.gameId === undefined || room.gameId === game._id)) {
-        await ctx.db.delete(room._id);
+        await deleteRoom(ctx, room._id);
         rooms++;
       }
     }
@@ -48,7 +48,7 @@ export const deleteOldGames = internalMutation({
         .take(Math.min(budget, 200));
       for (const room of oldRooms) {
         if (room.status !== "lobby" && room.gameId && (await ctx.db.get(room.gameId))) continue;
-        await ctx.db.delete(room._id);
+        await deleteRoom(ctx, room._id);
         rooms++;
         budget--;
       }
@@ -83,4 +83,14 @@ export async function deleteGame(ctx: MutationCtx, game: Doc<"games">, budget: n
   }
   await ctx.db.delete(gameId);
   return { used: used + 1, finished: true };
+}
+
+/** Deletes a room with the join requests made for it. */
+export async function deleteRoom(ctx: MutationCtx, roomId: Id<"rooms">) {
+  const requests = await ctx.db
+    .query("joinRequests")
+    .withIndex("by_room", (q) => q.eq("roomId", roomId))
+    .collect();
+  for (const r of requests) await ctx.db.delete(r._id);
+  await ctx.db.delete(roomId);
 }
