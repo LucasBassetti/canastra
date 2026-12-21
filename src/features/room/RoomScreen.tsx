@@ -205,10 +205,12 @@ function SideOption(props: {
 
 function Lobby({ room }: { room: RoomInfo }) {
   const navigate = useNavigate();
+  usePresence();
   const token = getToken();
   const code = room.code;
   const moveSeat = useMutation(api.rooms.moveSeat);
   const removePlayer = useMutation(api.rooms.removePlayer);
+  const setPrivate = useMutation(api.rooms.setPrivate);
   const setBot = useMutation(api.rooms.setBot);
   const fillWithBots = useMutation(api.rooms.fillWithBots);
   const start = useMutation(api.rooms.start);
@@ -352,6 +354,34 @@ function Lobby({ room }: { room: RoomInfo }) {
           {copied ? t.room.copied : t.room.copyLinkShort}
         </button>
       </div>
+
+      {room.isHost && (
+        // Settings describe the on state: on = the table shows in the open tables list.
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!room.isPrivate}
+          onClick={() => run(setPrivate({ token, code, private: !room.isPrivate }))}
+          className="flex min-h-[56px] items-center gap-3 rounded-2xl bg-felt-950/45 px-4 py-2 text-left shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+        >
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+            <span className="text-[17px] font-bold">{t.tables.listed}</span>
+            <span className="text-[14px] text-white/70">{t.tables.listedHint}</span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`relative h-8 w-14 shrink-0 rounded-full transition-[background-color] duration-150 ${
+              room.isPrivate ? "bg-white/20" : "bg-turn"
+            }`}
+          >
+            <span
+              className={`absolute top-1 size-6 rounded-full bg-white shadow transition-[translate] duration-150 ${
+                room.isPrivate ? "translate-x-1" : "translate-x-7"
+              }`}
+            />
+          </span>
+        </button>
+      )}
 
       {moving !== null && (
         <p role="status" className="text-center text-[17px] font-semibold text-balance">
@@ -637,4 +667,22 @@ function OpenInAppTip({ code }: { code: string }) {
       {t.room.openInAppTip(code)}
     </p>
   );
+}
+
+/** While in the lobby, tells the server this person is here (the open tables list shows only
+ * tables with someone online). */
+function usePresence() {
+  const beat = useMutation(api.players.heartbeat);
+  useEffect(() => {
+    const send = () => {
+      if (document.visibilityState === "visible") void beat({ token: getToken() }).catch(() => {});
+    };
+    send();
+    const timer = setInterval(send, 30_000);
+    document.addEventListener("visibilitychange", send);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", send);
+    };
+  }, [beat]);
 }

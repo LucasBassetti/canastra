@@ -5,6 +5,7 @@ import { GameScreen } from "./features/game/GameScreen";
 import { HomeScreen } from "./features/home/HomeScreen";
 import { InstallScreen } from "./features/install/InstallScreen";
 import { RoomScreen } from "./features/room/RoomScreen";
+import { JoinRequestPrompt, OpenTablesScreen } from "./features/tables/OpenTablesScreen";
 import { t } from "./i18n/pt-BR";
 import { useEnsurePlayer } from "./lib/useEnsurePlayer";
 
@@ -15,6 +16,7 @@ const router = createBrowserRouter([
   { path: "/sala/:code", element: <RoomScreen /> },
   { path: "/jogo/:gameId", element: <GameScreen /> },
   { path: "/instalar", element: <InstallScreen /> },
+  { path: "/mesas", element: <OpenTablesScreen /> },
   ...(TablePreview
     ? [
         {
@@ -62,6 +64,7 @@ export function App() {
   return (
     <>
       <EnsurePlayer />
+      <JoinRequestPrompt />
       <OfflineBanner />
       <RouterProvider router={router} />
     </>

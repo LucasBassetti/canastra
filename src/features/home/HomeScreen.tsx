@@ -144,6 +144,16 @@ export function HomeScreen() {
             </Button>
           </Panel>
 
+          <Panel className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-[21px] font-extrabold">{t.home.openTables}</h2>
+              <p className="text-[16px] text-white/70">{t.home.openTablesHint}</p>
+            </div>
+            <Button variant="secondary" onClick={() => navigate("/mesas")}>
+              {t.home.seeOpenTables}
+            </Button>
+          </Panel>
+
           <Panel>
             <form onSubmit={join} className="flex flex-col gap-4" noValidate>
               <div>
