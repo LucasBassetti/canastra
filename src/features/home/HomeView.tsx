@@ -1,7 +1,8 @@
-import type { FormEvent, ReactNode } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n/pt-BR";
 import { isStandalone } from "../../lib/installPrompt";
+import { useTableNotices } from "../../lib/push";
 import { parseRoomCode } from "../../lib/roomCode";
 import { Button } from "../../ui/Button";
 import { Screen } from "../../ui/Screen";
@@ -75,12 +76,55 @@ function ErrorLine({ p }: { p: HomeProps }) {
   );
 }
 
+/** Turns new-table notices on (the device asks for permission) or off. */
+function TableNotices() {
+  const notices = useTableNotices();
+  const [busy, setBusy] = useState(false);
+  if (notices.state === "unsupported" || notices.state === "loading") return null;
+  // How to undo a refusal, in the installed app (in the browser the install link takes the room).
+  if (notices.state === "denied")
+    return !isStandalone() ? null : (
+      <p className="py-2 text-center text-[15px] text-balance text-white/70">{t.home.noticesBlocked}</p>
+    );
+  const on = notices.state === "on";
+  const toggle = () => {
+    setBusy(true);
+    void (on ? notices.turnOff() : notices.turnOn()).catch(() => {}).finally(() => setBusy(false));
+  };
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={toggle}
+      disabled={busy}
+      className="flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[16px] font-semibold text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.22)] transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60"
+    >
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill={on ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={on ? "text-turn" : ""}
+      >
+        <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </svg>
+      {on ? t.home.noticesOn : t.home.noticesOff}
+    </button>
+  );
+}
+
 function InstallLink() {
   if (isStandalone()) return null;
   return (
     <Link
       to="/instalar"
-      className="mt-auto flex min-h-[44px] items-center justify-center gap-2 text-[16px] text-white/75 underline underline-offset-4"
+      className="flex min-h-[44px] items-center justify-center gap-2 text-[16px] text-white/75 underline underline-offset-4"
     >
       <svg
         aria-hidden="true"
@@ -105,13 +149,13 @@ function InstallLink() {
 export function HomeView(p: HomeProps) {
   return (
     <Screen dense>
-      <header className="flex flex-col items-center gap-2 pt-2 text-center">
-        <img src="/icon.svg" alt="" className="size-14 rounded-[16px] shadow-[0_8px_24px_rgb(0_0_0/0.35)]" />
+      <header className="flex flex-col items-center gap-1.5 text-center">
+        <img src="/icon.svg" alt="" className="size-12 rounded-[14px] shadow-[0_8px_24px_rgb(0_0_0/0.35)]" />
         <h1 className="text-[30px] leading-none font-extrabold">{t.home.hello(p.name)}</h1>
         <button
           type="button"
           onClick={p.onChangeName}
-          className="min-h-[40px] text-[16px] text-white/75 underline underline-offset-4"
+          className="min-h-[36px] text-[16px] text-white/75 underline underline-offset-4"
         >
           {t.home.changeName}
         </button>
@@ -139,7 +183,10 @@ export function HomeView(p: HomeProps) {
           {t.home.seeOpenTables}
         </Button>
       </div>
-      <InstallLink />
+      <div className="mt-auto flex flex-col items-center">
+        <TableNotices />
+        <InstallLink />
+      </div>
     </Screen>
   );
 }

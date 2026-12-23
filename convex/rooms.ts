@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { createGame } from "../engine/game";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { type MutationCtx, mutation, query } from "./_generated/server";
 import { drawBotNames, namesAfterJoin } from "./botNames";
@@ -16,6 +17,8 @@ import {
   touchPresence,
 } from "./lib";
 
+/** Delay before telling subscribed devices about a new table. */
+const TABLE_NOTICE_DELAY_MS = 20_000;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: easy to read aloud
 const CODE_LENGTH = 4;
 /** First joiner sits as the host's partner. */
@@ -50,7 +53,7 @@ export const create = mutation({
       if (!taken) break;
       code = randomCode();
     }
-    await ctx.db.insert("rooms", {
+    const roomId = await ctx.db.insert("rooms", {
       code,
       hostPlayerId: player._id,
       seats: [
@@ -61,6 +64,8 @@ export const create = mutation({
       ],
       status: "lobby",
     });
+    // A little later, so a host who makes it private right away never announces it.
+    await ctx.scheduler.runAfter(TABLE_NOTICE_DELAY_MS, internal.pushSend.sendTableNotice, { roomId });
     return code;
   },
 });

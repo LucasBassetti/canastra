@@ -457,6 +457,69 @@ describe("open tables", () => {
   });
 });
 
+describe("new table notices", () => {
+  const TOKEN_3 = "token-third-000000003";
+  const sub = (token: string, n: number) => ({
+    token,
+    endpoint: `https://push.example/${n}`,
+    p256dh: "k",
+    auth: "a",
+  });
+
+  it("tells subscribed people except the host, and at most once every 30 minutes", async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Nete" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    await t.mutation(api.push.subscribe, sub(TOKEN, 1));
+    await t.mutation(api.push.subscribe, sub(TOKEN_2, 2));
+    // Subscribing again doesn't add a second row.
+    await t.mutation(api.push.subscribe, sub(TOKEN_2, 2));
+
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    const room = (await t.run((ctx) => ctx.db.query("rooms").collect()))[0]!;
+    const notice = await t.mutation(internal.push.prepareTableNotice, { roomId: room._id });
+    expect(notice).toMatchObject({
+      title: "Nete acabou de criar uma mesa",
+      body: "Toque pra entrar",
+      url: `/sala/${code}`,
+    });
+    expect(notice?.targets.map((x) => x.endpoint)).toEqual(["https://push.example/2"]);
+
+    // A second table right away: Beto was just told, so nobody is left.
+    await t.mutation(api.rooms.create, { token: TOKEN });
+    const rooms = await t.run((ctx) => ctx.db.query("rooms").collect());
+    expect(await t.mutation(internal.push.prepareTableNotice, { roomId: rooms[1]!._id })).toBeNull();
+    vi.advanceTimersByTime(31 * 60_000);
+    expect(await t.mutation(internal.push.prepareTableNotice, { roomId: rooms[1]!._id })).not.toBeNull();
+  });
+
+  it("says nothing about a private table or to people playing a game", async () => {
+    const { t, code } = await (async () => {
+      const t = convexTest(schema, modules);
+      await t.mutation(api.players.upsert, { token: TOKEN, name: "Nete" });
+      await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+      await t.mutation(api.players.upsert, { token: TOKEN_3, name: "Caio" });
+      await t.mutation(api.push.subscribe, sub(TOKEN_2, 2));
+      await t.mutation(api.push.subscribe, sub(TOKEN_3, 3));
+      // Caio is in the middle of a game.
+      const other = await t.mutation(api.rooms.create, { token: TOKEN_3 });
+      await t.mutation(api.rooms.fillWithBots, { token: TOKEN_3, code: other });
+      await t.mutation(api.rooms.start, { token: TOKEN_3, code: other });
+      const code = await t.mutation(api.rooms.create, { token: TOKEN });
+      return { t, code };
+    })();
+    const room = (await t.query(api.rooms.get, { token: TOKEN, code }))!;
+    const roomId = (await t.run((ctx) => ctx.db.query("rooms").collect())).find(
+      (r) => r.code === room.code,
+    )!._id;
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: true });
+    expect(await t.mutation(internal.push.prepareTableNotice, { roomId })).toBeNull();
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: false });
+    const notice = await t.mutation(internal.push.prepareTableNotice, { roomId });
+    expect(notice?.targets.map((x) => x.endpoint)).toEqual(["https://push.example/2"]);
+  });
+});
+
 describe("storage", () => {
   it("keeps the game document compact, the known hands on it and the events in one row per save", async () => {
     const { t, gameId } = await setupRoomWithBots();
