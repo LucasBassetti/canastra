@@ -37,6 +37,8 @@ export default defineConfig({
         // installed app opens the latest version right away (assets are hashed, so a new page
         // simply asks for new files). The cached copy is only used offline.
         globPatterns: ["**/*.{js,css,svg,png,ico}"],
+        // Shows new-table notices and opens the table when one is tapped.
+        importScripts: ["push-sw.js"],
         navigateFallback: null,
         runtimeCaching: [
           {
