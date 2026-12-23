@@ -17,6 +17,8 @@ import type * as gameStore from "../gameStore.js";
 import type * as games from "../games.js";
 import type * as lib from "../lib.js";
 import type * as players from "../players.js";
+import type * as push from "../push.js";
+import type * as pushSend from "../pushSend.js";
 import type * as rooms from "../rooms.js";
 import type * as validators from "../validators.js";
 
@@ -36,6 +38,8 @@ declare const fullApi: ApiFromModules<{
   games: typeof games;
   lib: typeof lib;
   players: typeof players;
+  push: typeof push;
+  pushSend: typeof pushSend;
   rooms: typeof rooms;
   validators: typeof validators;
 }>;

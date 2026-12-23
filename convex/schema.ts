@@ -52,6 +52,18 @@ export default defineSchema({
     .index("by_code", ["code"])
     .index("by_status", ["status"]),
 
+  /** A device that accepted notifications about new tables (Web Push). */
+  pushSubscriptions: defineTable({
+    playerId: v.id("players"),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    /** Last notice sent to this device: at most one per NOTICE_EVERY_MS. */
+    lastNoticeAt: v.optional(v.number()),
+  })
+    .index("by_endpoint", ["endpoint"])
+    .index("by_player", ["playerId"]),
+
   /** Someone asked, from the open tables list, to sit at a table. The host approves or refuses. */
   joinRequests: defineTable({
     roomId: v.id("rooms"),
