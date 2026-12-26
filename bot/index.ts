@@ -279,7 +279,10 @@ function chooseCommit(view: PlayerView): Action {
   };
   if (needsOpening) {
     while (mayOpenFromHand && points(playCards(plays, view.hand)) < ctx.openingMinimum && addDirtyRun()) {}
-  } else if (view.stockCount <= LATE_DIRTY_STOCK) {
+  } else if (teamHasClean && view.stockCount <= LATE_DIRTY_STOCK) {
+    // Late with the clean canasta secured: wilds only cost points if caught in hand.
+    // Without a clean canasta the round scores −250 whatever is on the table, so a dirty meld
+    // gains nothing and spends a wild: keep it for later.
     while (addDirtyRun()) {}
   } else if (teamHasClean && goOutAllowed) {
     // Wilds stay in hand for later, unless laying them lets us go out now.

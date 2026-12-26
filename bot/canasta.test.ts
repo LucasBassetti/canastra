@@ -318,3 +318,28 @@ describe("bot keeps a dirty meld cleanable", () => {
     ]);
   });
 });
+
+describe("bot doesn't start dirty melds without a clean canasta", () => {
+  // 3♥ 4♥ 5♥ 6♥ on the table; the 2♣ and 8♥ in hand could make it 3-4-5-6-2-8 (dirty).
+  const state = (stock: string, clean: boolean) =>
+    setupGame({
+      hands: { 1: "C2 H8 D4 SK D9 S6" },
+      phase: "play",
+      stock,
+      melds: { B: clean ? ["C3 C4 C5 C6 C7 C8 C9", "H3 H4 H5 H6"] : ["H3 H4 H5 H6"] },
+    });
+  const usesWild = (action: Action) =>
+    action.type === "commitTurn" && action.plays.some((p) => p.cardIds.includes("C2a"));
+
+  it("keeps the wild late in the round while the team has no clean canasta", () => {
+    expect(usesWild(chooseAction(projectView(state("S5 S7 S8", false), 1)))).toBe(false);
+  });
+
+  it("keeps it mid-round even with a clean canasta", () => {
+    expect(usesWild(chooseAction(projectView(state(longStock, true), 1)))).toBe(false);
+  });
+
+  it("lays it late once the clean canasta is secured", () => {
+    expect(usesWild(chooseAction(projectView(state("S5 S7 S8", true), 1)))).toBe(true);
+  });
+});
