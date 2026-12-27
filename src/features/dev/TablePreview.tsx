@@ -3,6 +3,7 @@ import { CROWDED_TABLE } from "../../../engine/fixtures";
 import { arrangeMeld } from "../../../engine/melds";
 import { setupGame } from "../../../engine/testing";
 import { projectView } from "../../../engine/view";
+import { t } from "../../i18n/pt-BR";
 import { TableScreen } from "../table/TableScreen";
 import { useTurnController } from "../table/useTurnController";
 
@@ -170,10 +171,13 @@ const state = emptyRivals
             : notOpened
               ? notOpenedTable
               : openedTable;
+// /dev/mesa?vez=Rodrigo: it's the player on our left's turn, with that name.
+const turnName = params.get("vez");
+if (turnName) state.round.turnSeat = 1;
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },
-  { name: "Marcia", isBot: true, takenOver: false },
+  { name: turnName ?? "Marcia", isBot: !turnName, takenOver: false },
   { name: "Maria", isBot: false, takenOver: false },
   { name: "José", isBot: false, takenOver: false },
 ];
@@ -184,5 +188,13 @@ export default function TablePreview() {
     (window as unknown as { lastAction?: unknown }).lastAction = action;
     return null;
   });
-  return <TableScreen view={view} seats={seats} controller={controller} lastEvent={null} onMenu={() => {}} />;
+  return (
+    <TableScreen
+      view={view}
+      seats={seats}
+      controller={controller}
+      lastEvent={turnName ? t.table.drafting : null}
+      onMenu={() => {}}
+    />
+  );
 }

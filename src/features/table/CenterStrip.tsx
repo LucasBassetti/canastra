@@ -24,7 +24,7 @@ type CenterStripProps = {
   /** While taking the pile the top card sits in the hand, so the pile shows what's under it. */
   taking: boolean;
   isMyTurn: boolean;
-  /** "Vez de Maria" when it's someone else's turn. */
+  /** Whose turn it is, when it isn't ours: "Vez de Maria". */
   waitingFor: string;
   /** What matters right now (pile verdict, card drawn, last play). */
   detail: ReactNode;
@@ -113,13 +113,13 @@ export function CenterStrip(props: CenterStripProps) {
             {t.table.yourTurn}
           </span>
         ) : (
-          <span
+          // One line when it fits; a long name moves whole to a second line, never split.
+          <p
             key={props.waitingFor}
-            className="status-swap flex max-w-full items-center gap-2 px-1 text-[17px] font-extrabold"
+            className="status-swap flex max-w-full flex-wrap justify-center gap-x-[0.25em] text-[17px] leading-tight font-extrabold"
           >
-            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-turn" />
-            <span className="line-clamp-2 text-balance">{props.waitingFor}</span>
-          </span>
+            <span>{t.table.turnOf}</span> <span className="max-w-full truncate">{props.waitingFor}</span>
+          </p>
         )}
         {props.error ? (
           // Keyed by message so the same error repeated shakes again.

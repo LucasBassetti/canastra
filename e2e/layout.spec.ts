@@ -453,3 +453,23 @@ for (const [width, height] of [
     await page.screenshot({ path: `.context/screenshots/empty-rivals-${width}x${height}.png` });
   });
 }
+
+for (const width of [402, 360]) {
+  test(`whose turn it is reads cleanly for short and long names (${width}px)`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+    const heading = page.locator("section[aria-live] p").filter({ hasText: "Vez de" });
+    // The common names stay on one line.
+    for (const name of ["Nete", "Rodrigo"]) {
+      await page.goto(`/dev/mesa?vez=${name}`);
+      await expect(heading).toHaveText(`Vez de ${name}`);
+      await page.screenshot({ path: `.context/screenshots/turn-${name}-${width}.png` });
+      if (width >= 390) expect((await heading.boundingBox())!.height).toBeLessThan(26);
+    }
+    // A long one wraps before the name, which stays whole and inside the panel.
+    await page.goto("/dev/mesa?vez=Ramon Filipe");
+    const name = heading.getByText("Ramon Filipe");
+    await expect(name).toBeVisible();
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: `.context/screenshots/turn-longo-${width}.png` });
+  });
+}

@@ -40,11 +40,11 @@ test("the partner sees melds while they are being laid down", async ({ browser }
     .click();
   await host.getByRole("button", { name: /novo jogo/i }).click();
 
-  await expect(partner.getByText("Teste Ana está baixando jogos…")).toBeVisible({ timeout: 10_000 });
+  await expect(partner.getByText("Baixando jogos…")).toBeVisible({ timeout: 10_000 });
   await partner.screenshot({ path: ".context/screenshots/draft-partner-view.png" });
 
   await host.getByRole("button", { name: "Desfazer" }).click();
-  await expect(partner.getByText("Teste Ana está baixando jogos…")).toBeHidden({ timeout: 10_000 });
+  await expect(partner.getByText("Baixando jogos…")).toBeHidden({ timeout: 10_000 });
 
   await hostCtx.close();
   await partnerCtx.close();

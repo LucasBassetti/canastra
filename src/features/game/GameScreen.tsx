@@ -127,7 +127,7 @@ function GameTable({
         controller={controller}
         lastEvent={
           draft && draft.seat !== view.seat
-            ? t.table.drafting(seats[draft.seat]?.name ?? t.table.bot)
+            ? t.table.drafting
             : describeEvent(view.log.at(-1), seats, view.seat)
         }
         draft={draft && draft.seat !== view.seat ? draft : null}
