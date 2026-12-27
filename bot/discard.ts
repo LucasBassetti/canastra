@@ -8,7 +8,11 @@ export type DiscardContext = {
   pileSize: number;
   /** Probability (0..1) that this discard lets the next player take the pile. */
   takeRisk: (card: Card) => number;
+  /** How much a wild is worth keeping (default WILD_KEEP; less when the round is ending). */
+  wildKeep?: number;
 };
+
+const WILD_KEEP = 200;
 
 const distance = (a: Card, b: Card) => {
   let best = Number.POSITIVE_INFINITY;
@@ -24,7 +28,7 @@ const SAFE_DISCARD_RESERVE = 45;
 
 /** How much we want to keep this card. */
 function keepValue(card: Card, ctx: DiscardContext): number {
-  if (isWildCard(card)) return 200;
+  if (isWildCard(card)) return ctx.wildKeep ?? WILD_KEEP;
   let value = locksDiscardPile(card) ? SAFE_DISCARD_RESERVE : 0;
   for (const other of ctx.hand) {
     if (other === card || other.suit !== card.suit || isWildCard(other)) continue;
