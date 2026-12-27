@@ -48,4 +48,21 @@ describe("detectHandGroups", () => {
     // 3♦ with the 2♦ as the 4♦, then 5-6-7.
     expect(groups("D3 D2 D5 D6 D7 DJ JK")).toEqual(["D3 D2 D5 D6 D7"]);
   });
+
+  it("keeps a 2 in its own suit before lending it to another", () => {
+    // The reported hand: the 2♦ belongs with 3♦ 4♦ 5♦, not in 10♣ J♣ K♣ A♣.
+    expect(groups("H2 H7 CA C2 C3 C5 C10 CJ CK CA D2 D3 D4 D5 JK")).toEqual(["CA C2 C3", "D2 D3 D4 D5"]);
+    // Also when its own suit only makes a dirty meld.
+    expect(groups("C10 CJ CK CA D2 D3 JK D5")).toEqual(["D2 D3 JK D5"]);
+    // With nothing of its own suit around, it still helps the other run.
+    expect(groups("C10 CJ CK CA D2 D9")).toEqual(["C10 CJ CK CA D2"]);
+  });
+
+  it("doesn't dirty a clean run just to make it longer", () => {
+    expect(groups("D2 D3 D4 D5 JK")).toEqual(["D2 D3 D4 D5"]);
+    expect(groups("D2 D3 D4 D5 D6 D7 JK")).toEqual(["D2 D3 D4 D5 D6 D7"]);
+    expect(groups("JK H7 H8 H9 H10")).toEqual(["H7 H8 H9 H10"]);
+    // Bridging a gap is worth it.
+    expect(groups("D3 D4 D5 JK D7")).toEqual(["D3 D4 D5 JK D7"]);
+  });
 });
