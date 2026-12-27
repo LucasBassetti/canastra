@@ -400,6 +400,17 @@ describe("open tables", () => {
     );
   });
 
+  it("tells the people on each side: blue is the host's team, or the viewer's at their own table", async () => {
+    const { t, code } = await hostWithTable();
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 1 });
+    await t.mutation(api.rooms.setBot, { token: TOKEN, code, seat: 2, bot: true });
+    const teamsFor = async (token: string) => (await t.query(api.rooms.listOpen, { token }))[0]?.teams;
+    expect(await teamsFor(TOKEN_3)).toEqual({ blue: ["Ana"], red: ["Beto"] });
+    expect(await teamsFor(TOKEN_2)).toEqual({ blue: ["Beto"], red: ["Ana"] });
+    await t.mutation(api.rooms.join, { token: TOKEN_3, code, seat: 2 });
+    expect(await teamsFor(TOKEN)).toEqual({ blue: ["Ana", "Caio"], red: ["Beto"] });
+  });
+
   it("asks, the host approves, and the asker gets the code to pick a seat", async () => {
     const { t, code } = await hostWithTable();
     const [table] = await t.query(api.rooms.listOpen, { token: TOKEN_2 });

@@ -430,12 +430,26 @@ export const listOpen = query({
       .map((room) => {
         const people = room.seats.filter((s) => s.kind === "human");
         const host = people.find((s) => s.kind === "human" && s.playerId === room.hostPlayerId);
-        const seated = seatOfPlayer(room, player._id) !== -1;
+        const mySeat = seatOfPlayer(room, player._id);
+        const seated = mySeat !== -1;
+        // Blue is the viewer's team at their own table and the host's team at any other, like
+        // the table and the choose-a-side screen.
+        const blueSeat = seated ? mySeat : Math.max(0, seatOfPlayer(room, room.hostPlayerId));
+        const namesAt = (seats: number[]) =>
+          seats.flatMap((i) => {
+            const slot = room.seats[i % 4];
+            return slot?.kind === "human" ? [slot.name ?? "?"] : [];
+          });
         const request = mine.find((r) => r.roomId === room._id && now - r._creationTime < REQUEST_TTL_MS);
         return {
           roomId: room._id,
           hostName: (host?.kind === "human" ? host.name : undefined) ?? "?",
           people: people.length,
+          /** The people on each side (bots left out). */
+          teams: {
+            blue: namesAt([blueSeat, blueSeat + 2]),
+            red: namesAt([blueSeat + 1, blueSeat + 3]),
+          },
           playing: room.status === "playing",
           hasSeat: openSeats(room) > 0,
           // Their own table: no need to ask.

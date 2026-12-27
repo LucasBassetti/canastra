@@ -97,6 +97,10 @@ export function OpenTablesScreen() {
                   <span className="sr-only">{t.tables.peopleLabel(table.people)}</span>
                 </span>
               </div>
+              <ul className="flex flex-col gap-1.5">
+                <TeamNames color="bg-us" label={t.tables.blueTeam} names={table.teams.blue} />
+                <TeamNames color="bg-them" label={t.tables.redTeam} names={table.teams.red} />
+              </ul>
               {asking?.roomId === table.roomId ? (
                 // The answer shows right where they asked.
                 <AskingCard requestId={asking.requestId} host={asking.host} onDone={() => setAsking(null)} />
@@ -116,6 +120,20 @@ export function OpenTablesScreen() {
         </ul>
       )}
     </Screen>
+  );
+}
+
+/** The people on one side of a table, after a dot in the team's color. Nobody there: no line. */
+function TeamNames({ color, label, names }: { color: string; label: string; names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <li className="flex items-baseline gap-2.5 text-[18px] leading-snug font-semibold">
+      <span aria-hidden="true" className={`size-3 shrink-0 rounded-full ${color}`} />
+      <span className="min-w-0 break-words">
+        <span className="sr-only">{label}: </span>
+        {names.join(t.tables.and)}
+      </span>
+    </li>
   );
 }
 

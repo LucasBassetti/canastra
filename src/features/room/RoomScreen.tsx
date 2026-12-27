@@ -10,6 +10,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { Screen } from "../../ui/Screen";
+import { SeatAvatar } from "../../ui/SeatAvatar";
 import { NameForm } from "../home/HomeScreen";
 
 type SeatInfo = { kind: "empty" | "human" | "bot"; name: string | null; isMe: boolean; isHost: boolean };
@@ -578,24 +579,18 @@ function SeatRow({
         selected ? "bg-white/10 shadow-[inset_0_0_0_2px_var(--color-turn)]" : ""
       }`}
     >
-      <span
-        aria-hidden="true"
-        className={`grid ${compact ? "size-8 text-[15px]" : "size-10"} shrink-0 place-items-center rounded-full text-[18px] font-extrabold ${
+      <SeatAvatar
+        kind={info.kind}
+        name={info.name}
+        iconSize={22}
+        className={`${compact ? "size-8 text-[15px]" : "size-10 text-[18px]"} ${
           info.kind === "empty"
             ? "border-2 border-dashed border-white/40 text-white/50"
             : tone === "us"
               ? "bg-us-strong"
               : "bg-them-strong"
         }`}
-      >
-        {info.kind === "empty" ? (
-          "+"
-        ) : info.kind === "bot" ? (
-          <BotIcon />
-        ) : (
-          (info.name ?? "?").slice(0, 1).toUpperCase()
-        )}
-      </span>
+      />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className={`truncate text-[17px] font-bold ${info.kind === "empty" ? "text-white/70" : ""}`}>
           {name}
@@ -607,14 +602,6 @@ function SeatRow({
         {actions}
       </span>
     </li>
-  );
-}
-
-function BotIcon() {
-  return (
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 2a1.5 1.5 0 0 1 .75 2.8V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.25V4.8A1.5 1.5 0 0 1 12 2ZM9 11a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-6 5v1h6v-1H9ZM1 11h2v4H1v-4Zm20 0h2v4h-2v-4Z" />
-    </svg>
   );
 }
 

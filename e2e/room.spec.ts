@@ -78,7 +78,12 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await guest.getByRole("button", { name: "Continuar" }).click();
   await expect(guest.getByText(/A partida já começou/)).toBeVisible();
   await guest.screenshot({ path: ".context/screenshots/join-in-progress-390.png" });
+  await expect(host.locator("[data-arrived]")).toHaveCount(0);
   await guest.getByRole("button", { name: /Jogar com Teste Ana/ }).click();
+  // On the host's table the robot turns into the guest's initial, marked for a moment.
+  const arrived = host.locator("section[aria-labelledby='team-us'] [data-arrived]");
+  await expect(arrived).toBeVisible();
+  await expect(host.locator("[data-arrived]")).toHaveCount(0);
 
   // The guest lands at the table in the partner seat; the host sees them there.
   await expect(guest).toHaveURL(/\/jogo\//);
@@ -196,6 +201,7 @@ test("someone asks to sit at a public table from the list; the host lets them in
   const row = guest.getByRole("listitem").filter({ hasText: `Mesa de ${ana}` });
   await expect(row).toContainText("1/4");
   await expect(row).toContainText("Jogando");
+  await expect(row.getByRole("listitem")).toHaveText([`Time azul: ${ana}`]);
   await guest.screenshot({ path: ".context/screenshots/tables-list-390.png" });
   await row.getByRole("button", { name: "Pedir pra entrar" }).click();
   await expect(guest.getByText(`Esperando ${ana} responder…`)).toBeVisible();
