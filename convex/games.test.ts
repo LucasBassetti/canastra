@@ -7,6 +7,7 @@ import { arrangeMeld } from "../engine/melds";
 import { cardsOf } from "../engine/testing";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { BOT_NAMES } from "./botNames";
 import { LOG_TAIL, readState, storedState } from "./gameStore";
 import { scheduleNextStep } from "./games";
 import schema from "./schema";
@@ -328,7 +329,7 @@ describe("bot names", () => {
     const bots = seats.filter((s) => s.isBot).map((s) => s.name);
     expect(bots).toHaveLength(3);
     expect(new Set(bots).size).toBe(3);
-    for (const name of bots) expect(["Maria", "Ramon", "Marcia", "Stela"]).toContain(name);
+    for (const name of bots) expect(BOT_NAMES.filter((n) => n !== "Nete")).toContain(name);
   });
 
   it("renames the bot that shares the name of someone who takes a seat mid-game", async () => {

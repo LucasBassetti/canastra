@@ -32,7 +32,7 @@ describe("bot names", () => {
     const after = namesAfterJoin([null, "Maria", "Nete", "Ramon"], 1, "Nete");
     expect(after[1]).toBeNull();
     expect(after[2]).not.toBe("Nete");
-    expect(["Maria", "Marcia", "Stela"]).toContain(after[2]);
+    expect(["Maria", "Marcia", "Stela", "Marcos", "Izaura"]).toContain(after[2]);
     expect(after[3]).toBe("Ramon");
   });
 });
