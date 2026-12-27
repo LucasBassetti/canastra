@@ -1,5 +1,5 @@
 /** Names bots get, drawn for each game. */
-export const BOT_NAMES = ["Nete", "Maria", "Ramon", "Marcia", "Stela"] as const;
+export const BOT_NAMES = ["Nete", "Maria", "Ramon", "Marcia", "Stela", "Marcos", "Izaura"] as const;
 
 const normalize = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
