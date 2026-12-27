@@ -26,6 +26,11 @@ import {
 const LATE_GAME_STOCK = 15;
 /** From this many cards (counting the discard), a black 3 in hand goes on the pile to lock it. */
 export const LOCK_PILE_AT = 8;
+/**
+ * How much a wild is worth keeping late in the round (discard.ts keeps it at 200 before that):
+ * few turns are left to use it, and discarding it locks the pile.
+ */
+const LATE_WILD_KEEP = 60;
 /** Only this close to the end of the stock do spare wilds go into new dirty melds. */
 const LATE_DIRTY_STOCK = 8;
 const CANASTA_SIZE = 7;
@@ -193,6 +198,10 @@ function chooseCommit(view: PlayerView): Action {
   // they can start a separate meld and a second clean canasta (+500).
   const heldForCanasta: Array<{ meldId: string; cards: Card[] }> = [];
 
+  // The stock is about to run out and the round scores −250 without a clean canasta, whatever
+  // is on the table: cards on dirty melds gain nothing, and a 2 is worth more locking the pile.
+  const savingLocks = !teamHasClean && lateGame;
+
   if (ctx.opened) {
     // 1. Extend our melds with natural cards.
     for (const meld of ctx.melds) {
@@ -209,6 +218,7 @@ function chooseCommit(view: PlayerView): Action {
         }
         ext = ext.filter((c) => kept.includes(c));
       }
+      if (savingLocks) ext = isDirty(meld) && toClean === null ? [] : withoutTwos(meld, ext);
       if (ext.length === 0) continue;
       if (isCleanCanasta(meld) && !lateGame) {
         heldForCanasta.push({ meldId: meld.id, cards: ext });
@@ -345,21 +355,38 @@ function chooseCommit(view: PlayerView): Action {
   }
 
   // 5. Discard. A big pile gets locked with a black 3, like people do: nobody can take it next.
+  //    Late in the round, 2s and jokers lock it too.
   const next = nextSeat(view.seat);
-  const blackThree = remaining.find((c) => c.rank === "3" && (c.suit === "S" || c.suit === "C"));
+  const locks = remaining.filter(locksDiscardPile);
+  const blackThree = locks.find((c) => c.rank === "3");
+  // Discards left for this seat, this one included: enough locks for all of them means the
+  // pile is never given away again.
+  const discardsLeft = Math.floor(view.stockCount / 4) + 1;
+  const lockNow = lateGame && locks.length >= discardsLeft;
   const discard =
-    blackThree && view.discardPile.length + 1 >= LOCK_PILE_AT
+    blackThree && (lockNow || view.discardPile.length + 1 >= LOCK_PILE_AT)
       ? blackThree
-      : chooseDiscard({
-          hand: remaining,
-          ownMelds: ctx.melds,
-          pileSize: view.discardPile.length + 1,
-          takeRisk: (card) => takeRisk(view, card, next),
-        });
+      : lockNow
+        ? (locks.find((c) => c.rank === "2") ?? (locks[0] as Card))
+        : chooseDiscard({
+            wildKeep: lateGame ? LATE_WILD_KEEP : undefined,
+            hand: remaining,
+            ownMelds: ctx.melds,
+            pileSize: view.discardPile.length + 1,
+            takeRisk: (card) => takeRisk(view, card, next),
+          });
 
   const action: Action = { type: "commitTurn", plays, discard: discard.id };
   if (resolveTurnEnd(context(view), plays, discard.id).ok) return action;
   return fallbackCommit(view);
+}
+
+/** The longest part of an extension that still fits the meld once its 2s stay in hand. */
+function withoutTwos(meld: Meld, ext: readonly Card[]): Card[] {
+  return naturalExtensions(
+    meld,
+    ext.filter((c) => c.rank !== "2"),
+  );
 }
 
 /** Cards a run needs to connect with a meld of the same suit, or null if it can't. */

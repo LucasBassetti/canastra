@@ -343,3 +343,45 @@ describe("bot doesn't start dirty melds without a clean canasta", () => {
     expect(usesWild(chooseAction(projectView(state("S5 S7 S8", true), 1)))).toBe(true);
   });
 });
+
+describe("bot saves its locks for the end of the round", () => {
+  const discarded = (action: Action) => (action.type === "commitTurn" ? action.discard : null);
+
+  it("without a clean canasta, keeps the 2♦ to lock the pile instead of laying it on a dirty meld", () => {
+    // From a real game: it laid 7♦ 4♦ 2♦ on the 2♦ 5♦ 6♦ and then gave the pile away with the A♥.
+    const state = setupGame({
+      hands: { 3: "D7 D2 C8 D4 HA", 0: "S9" },
+      phase: "play",
+      turnSeat: 3,
+      stock: "S5 S6",
+      pile: "H5 H4 H3",
+      melds: { A: ["H9 H10 HJ HQ HK"], B: ["D2 D5 D6", "CJ CQ CK"] },
+    });
+    const action = chooseAction(projectView(state, 3));
+    expect(discarded(action)).toMatch(/^D2/);
+  });
+
+  it("locks a big pile with its last 2 rather than risking a natural card", () => {
+    // From a real game: 2♥ K♣ in hand, 42 cards on the pile, and it discarded the K♣.
+    const state = setupGame({
+      hands: { 3: "H2 CK", 0: "CJ CQ S9 S8 H7" },
+      phase: "play",
+      turnSeat: 3,
+      stock: "S5 S6 S7 S4",
+      pile: "D3 D4 D7 D8 D9 D10 H3 H4 H5 H6 S10 SJ SQ C4 C5 C6 C7 C8 C9",
+      melds: { B: ["C3 C4 C5 C6 C7 C8 C9"] },
+    });
+    expect(discarded(chooseAction(projectView(state, 3)))).toBe("H2a");
+  });
+
+  it("keeps the 2 earlier in the round", () => {
+    const state = setupGame({
+      hands: { 1: "H2 CK D5 S9 H8" },
+      phase: "play",
+      stock: longStock,
+      pile: "D3 D8",
+      melds: { B: ["C4 C5 C6"] },
+    });
+    expect(discarded(chooseAction(projectView(state, 1)))).not.toBe("H2a");
+  });
+});
