@@ -717,6 +717,68 @@ describe("live drafts", () => {
     expect(packed.length).toBeLessThan(JSON.stringify(melds).length / 5);
   });
 
+  it("while taking the pile, the other team sees only the meld with the pile's card", async () => {
+    const TOKEN_3 = "token-third-000000003";
+    const TOKEN_4 = "token-outside-0000004";
+    const t = convexTest(schema, modules);
+    for (const [token, name] of [
+      [TOKEN, "Ana"],
+      [TOKEN_2, "Beto"],
+      [TOKEN_3, "Caio"],
+      [TOKEN_4, "Duda"],
+    ] as const)
+      await t.mutation(api.players.upsert, { token, name });
+    const code = await t.mutation(api.rooms.create, { token: TOKEN });
+    await t.mutation(api.rooms.join, { token: TOKEN_2, code, seat: 1 });
+    await t.mutation(api.rooms.join, { token: TOKEN_3, code, seat: 2 });
+    await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+    const gameId = await t.mutation(api.rooms.start, { token: TOKEN, code });
+    const { setupGame } = await import("../engine/testing");
+    const state = setupGame({
+      hands: { 0: "H3 H4 CJ CQ CK S9 D8" },
+      pile: "D4 S6 H5",
+      stock: "C2 C3 C4",
+      turnSeat: 0,
+      phase: "draw",
+      opened: { A: true },
+    });
+    const version = (await t.run((ctx) => ctx.db.get(gameId)))!.version;
+    state.version = version;
+    await t.run((ctx) => ctx.db.patch(gameId, { state }));
+
+    const lay = (plays: Array<{ type: "newMeld"; cardIds: string[] }>) =>
+      t.mutation(api.games.setDraft, { token: TOKEN, gameId, version, plays });
+    const seenBy = async (token: string) => {
+      const draft = await t.query(api.games.draft, { token, gameId, compact: true });
+      if (!draft) return null;
+      const melds = unpackMelds(draft.melds as string).map((m) => m.slots.map((s) => s.card.id));
+      expect(draft.newMeldIds).toHaveLength(melds.length);
+      return melds;
+    };
+    const withPile = { type: "newMeld" as const, cardIds: ["H3a", "H4a", "H5a"] };
+    const fromHand = { type: "newMeld" as const, cardIds: ["CJa", "CQa", "CKa"] };
+
+    await lay([fromHand, withPile]);
+    expect(await seenBy(TOKEN_2)).toEqual([withPile.cardIds]);
+    expect(await seenBy(TOKEN_3)).toEqual([fromHand.cardIds, withPile.cardIds]);
+    // Someone who isn't at the table gets no more than the other team.
+    expect(await seenBy(TOKEN_4)).toEqual([withPile.cardIds]);
+    // Without the pile's card laid, the other team sees nothing yet.
+    await lay([fromHand]);
+    expect(await seenBy(TOKEN_2)).toBeNull();
+    expect(await seenBy(TOKEN_3)).toEqual([fromHand.cardIds]);
+
+    // Once the pile is taken, everything is on the table for everyone.
+    await t.mutation(api.games.act, {
+      token: TOKEN,
+      gameId,
+      expectedVersion: version,
+      action: { type: "takeDiscardPile", plays: [withPile, fromHand] },
+    });
+    const { view } = await viewOf(t, { token: TOKEN_2, gameId });
+    expect(view.melds.A).toHaveLength(2);
+  });
+
   it("ignores an invalid layout and clears when emptied", async () => {
     const { t, gameId, version } = await humanToPlay();
     await t.mutation(api.games.setDraft, {

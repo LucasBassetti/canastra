@@ -152,6 +152,26 @@ function draftPreview(game: Doc<"games">, draft: { seat: number; version: number
   };
 }
 
+/**
+ * What a draft shows while the pile isn't taken yet: the player may still cancel, so the other
+ * team sees only the meld with the pile's top card, not the other cards from the hand.
+ */
+function takingPile(
+  game: Doc<"games">,
+  room: Doc<"rooms">,
+  draft: { seat: number; version: number; plays: Play[] },
+) {
+  const top = readState(game).round.discardPile.at(-1);
+  const withTop = draft.plays.filter((play) => top && play.cardIds.includes(top.id));
+  const shown = withTop.length > 0 ? draftPreview(game, { ...draft, plays: withTop }) : null;
+  return {
+    fullFor: room.seats.flatMap((slot, i) =>
+      slot.kind === "human" && i % 2 === draft.seat % 2 ? [slot.playerId] : [],
+    ),
+    ...(shown ? { publicMelds: packMelds(shown.melds), publicNewMeldIds: shown.newMeldIds } : {}),
+  };
+}
+
 async function clearDraft(ctx: MutationCtx, gameId: Id<"games">) {
   const existing = await ctx.db
     .query("drafts")
@@ -166,15 +186,18 @@ export const draft = query({
   // don't send it and get full melds, unpacked here (no extra database reads).
   args: { token: v.string(), gameId: v.id("games"), compact: v.optional(v.boolean()) },
   handler: async (ctx, { token, gameId, compact }) => {
-    await requirePlayer(ctx, token);
+    const player = await requirePlayer(ctx, token);
     const doc = await ctx.db
       .query("drafts")
       .withIndex("by_game", (q) => q.eq("gameId", gameId))
       .unique();
     if (!doc) return null;
-    const packed = typeof doc.melds === "string";
-    const melds = compact || !packed ? doc.melds : unpackMelds(doc.melds);
-    return { seat: doc.seat, team: doc.team, melds, newMeldIds: doc.newMeldIds };
+    const limited = doc.fullFor !== undefined && !doc.fullFor.includes(player._id);
+    if (limited && doc.publicMelds === undefined) return null;
+    const stored = limited ? doc.publicMelds : doc.melds;
+    const melds = compact || typeof stored !== "string" ? stored : unpackMelds(stored);
+    const newMeldIds = limited ? (doc.publicNewMeldIds ?? []) : doc.newMeldIds;
+    return { seat: doc.seat, team: doc.team, melds, newMeldIds };
   },
 });
 
@@ -210,6 +233,7 @@ export const setDraft = mutation({
       team: preview.team,
       melds: packMelds(preview.melds),
       newMeldIds: preview.newMeldIds,
+      ...(state.round.phase === "draw" ? takingPile(game, room, { seat, version, plays }) : {}),
     };
     if (existing) await ctx.db.replace(existing._id, doc);
     else await ctx.db.insert("drafts", doc);
