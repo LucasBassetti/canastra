@@ -124,6 +124,14 @@ export default defineSchema({
     team: v.union(v.literal("A"), v.literal("B")),
     melds: v.any(),
     newMeldIds: v.array(v.string()),
+    /**
+     * Set while the player is still choosing how to take the discard pile: only these people
+     * (their team) get `melds`. Everyone else gets `publicMelds`, the table with just the meld
+     * that uses the pile's top card, or nothing when that meld isn't laid yet.
+     */
+    fullFor: v.optional(v.array(v.id("players"))),
+    publicMelds: v.optional(v.string()),
+    publicNewMeldIds: v.optional(v.array(v.string())),
   }).index("by_game", ["gameId"]),
 
   presence: defineTable({
