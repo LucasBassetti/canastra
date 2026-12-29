@@ -9,7 +9,15 @@ import {
   resolveTurnEnd,
 } from "../engine/plays";
 import { hasCleanCanasta } from "../engine/scoring";
-import { type Action, GO_OUT_BONUS, nextSeat, otherTeam, type Play, WINNING_SCORE } from "../engine/types";
+import {
+  type Action,
+  GO_OUT_BONUS,
+  nextSeat,
+  otherTeam,
+  type Play,
+  teamOf,
+  WINNING_SCORE,
+} from "../engine/types";
 import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
@@ -31,8 +39,10 @@ export const LOCK_PILE_AT = 8;
  * few turns are left to use it, and discarding it locks the pile.
  */
 const LATE_WILD_KEEP = 60;
-/** Only this close to the end of the stock do spare wilds go into new dirty melds. */
+/** Only this close to the end of the stock do spare wilds go into dirty melds and canastas. */
 const LATE_DIRTY_STOCK = 8;
+/** With this many cards or fewer, a player is close to going out. */
+const FEW_CARDS = 3;
 const CANASTA_SIZE = 7;
 const without = (cards: readonly Card[], used: readonly Card[]) => cards.filter((c) => !used.includes(c));
 const points = (cards: readonly Card[]) => cards.reduce((s, c) => s + cardPoints(c), 0);
@@ -204,6 +214,22 @@ function chooseCommit(view: PlayerView): Action {
   // is on the table: cards on dirty melds gain nothing, and a 2 is worth more locking the pile.
   const savingLocks = !teamHasClean && lateGame;
 
+  // A wild turns a 6-card clean meld into a dirty canasta, but ends its chance of becoming a
+  // clean one. Only with a clean canasta on the table: without one the round scores -250 anyway.
+  const dirtySixes = () => {
+    for (const meld of ctx.melds) {
+      const wild = remaining.find(isWildCard);
+      // The meld that took the pile's top card can't get a wild until our next turn.
+      if (!wild || isDirty(meld) || meld.id === view.turn.pileMeldId) continue;
+      const extended = plays
+        .filter((p) => p.type === "extendMeld" && p.meldId === meld.id)
+        .flatMap((p) => p.cardIds).length;
+      if (meld.slots.length + extended !== CANASTA_SIZE - 1) continue;
+      plays.push({ type: "extendMeld", meldId: meld.id, cardIds: [wild.id] });
+      remaining = without(remaining, [wild]);
+    }
+  };
+
   if (ctx.opened) {
     // 1. Extend our melds with natural cards.
     for (const meld of ctx.melds) {
@@ -238,22 +264,9 @@ function chooseCommit(view: PlayerView): Action {
       plays.push({ type: "extendMeld", meldId: meld.id, cardIds: now.map((c) => c.id) });
       remaining = without(remaining, now);
     }
-    // 2. A wild that turns a 6-card clean meld into a dirty canasta, only once the team has a
-    //    clean canasta (without one the round scores -250 whatever is on the table) and late in
-    //    the round: before that, the meld can still become another clean canasta.
-    if (teamHasClean && lateGame) {
-      for (const meld of ctx.melds) {
-        const wild = remaining.find(isWildCard);
-        // The meld that took the pile's top card can't get a wild until our next turn.
-        if (!wild || isDirty(meld) || meld.id === view.turn.pileMeldId) continue;
-        const extended = plays
-          .filter((p) => p.type === "extendMeld" && p.meldId === meld.id)
-          .flatMap((p) => p.cardIds).length;
-        if (meld.slots.length + extended !== 6) continue;
-        plays.push({ type: "extendMeld", meldId: meld.id, cardIds: [wild.id] });
-        remaining = without(remaining, [wild]);
-      }
-    }
+    // 2. Wilds on 6-card clean melds, when there is no time left to wait for a natural card.
+    const noTimeLeft = view.stockCount <= LATE_DIRTY_STOCK || (lateGame && someoneMayGoOut(view));
+    if (teamHasClean && noTimeLeft) dirtySixes();
   }
 
   // 3. New melds: clean runs always. Wilds stay in hand (they block clean canastas) unless
@@ -299,6 +312,7 @@ function chooseCommit(view: PlayerView): Action {
   } else if (teamHasClean && goOutAllowed) {
     // Wilds stay in hand for later, unless laying them lets us go out now.
     const saved = { plays: [...plays], remaining: [...remaining] };
+    dirtySixes();
     while (addDirtyRun()) {}
     if (remaining.length > 1) ({ plays, remaining } = saved);
   }
@@ -381,6 +395,14 @@ function chooseCommit(view: PlayerView): Action {
   const action: Action = { type: "commitTurn", plays, discard: discard.id };
   if (resolveTurnEnd(context(view), plays, discard.id).ok) return action;
   return fallbackCommit(view);
+}
+
+/** Another player holds few cards and their team has the clean canasta it takes to go out. */
+function someoneMayGoOut(view: PlayerView): boolean {
+  return ([0, 1, 2, 3] as const).some(
+    (seat) =>
+      seat !== view.seat && view.handCounts[seat] <= FEW_CARDS && hasCleanCanasta(view.melds[teamOf(seat)]),
+  );
 }
 
 /** The longest part of an extension that still fits the meld once its 2s stay in hand. */

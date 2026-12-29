@@ -386,6 +386,67 @@ describe("bot saves its locks for the end of the round", () => {
   });
 });
 
+describe("bot waits before dirtying a six-card clean meld", () => {
+  const eleven = "S10 SJ SQ SK C5 C6 C7 C8 H9 H10 HJ";
+  const manyCards = "S4 S5 S6 S7 S8 S9 C9 C10";
+  const clean = "D3 D4 D5 D6 D7 D8 D9";
+  const dirtied = (options: {
+    stock?: string;
+    partner?: string;
+    rival?: string;
+    theirs?: string[];
+    hand?: string;
+  }) => {
+    const state = setupGame({
+      hands: {
+        0: options.rival ?? manyCards,
+        1: options.hand ?? "JK C3 D10 SK S4",
+        2: "H3 H4 D5 D6 S8 S9 C9 C10",
+        3: options.partner ?? "S5 S6 S7 D3 D4 CJ CQ",
+      },
+      phase: "play",
+      stock: options.stock ?? eleven,
+      melds: { B: ["H3 H4 H5 H6 H7 H8", clean], A: options.theirs ?? [] },
+    });
+    const sixCards = state.round.melds.B.find((m) => m.slots.length === 6)?.id;
+    const action = chooseAction(projectView(state, 1));
+    return (
+      action.type === "commitTurn" &&
+      action.plays.some((p) => p.type === "extendMeld" && p.meldId === sixCards && p.cardIds.includes("JK1"))
+    );
+  };
+
+  it("keeps the joker with 11 cards in the stock and nobody close to going out", () => {
+    expect(dirtied({})).toBe(false);
+  });
+
+  it("lays it when the partner has few cards and may go out", () => {
+    expect(dirtied({ partner: "CJ CQ S5" })).toBe(true);
+  });
+
+  it("lays it when a rival has few cards and their team has a clean canasta", () => {
+    expect(
+      dirtied({
+        rival: "S4 S5",
+        theirs: ["C4 C5 C6 C7 C8 C9 C10"],
+        stock: "S10 SJ SQ SK H9 H10 HJ DQ DK S3 CK",
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps it when that rival's team has no clean canasta: they can't go out", () => {
+    expect(dirtied({ rival: "S4 S5", theirs: ["C4 C5 C6"] })).toBe(false);
+  });
+
+  it("lays it near the end of the stock", () => {
+    expect(dirtied({ stock: "S10 SJ SQ SK H9 H10 HJ DQ" })).toBe(true);
+  });
+
+  it("lays it when that lets the bot go out", () => {
+    expect(dirtied({ hand: "JK S4" })).toBe(true);
+  });
+});
+
 describe("bot that empties its hand taking the pile", () => {
   it("goes out, even when it would rather keep playing", () => {
     const state = setupGame({
