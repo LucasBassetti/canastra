@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { createDeck } from "../../../engine/cards";
 import { CROWDED_TABLE } from "../../../engine/fixtures";
 import { arrangeMeld } from "../../../engine/melds";
@@ -119,58 +120,81 @@ function buildCrowdedTable(ourMelds: string[] = CROWDED_TABLE.ourMelds) {
   round.stock = rest;
   return state;
 }
-const state = emptyRivals
-  ? emptyRivalsTable()
-  : lopsidedOpening
-    ? setupGame({
-        hands: { 0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5", 1: "S2 S3", 2: "C10 CQ", 3: "H8 H9" },
-        stock: "H10 HJ C4",
-        pile: "S4 DQ",
-        melds: {
-          B: [
-            "CQ CK CA",
-            "D10 DJ DQ DK S2",
-            "S6 S7 S8 S9 S10 SJ SQ SK",
-            "S3 S4 S5",
-            "H4 H5 H6 H7",
-            "HJ HQ HK",
-            "DA D2 D3 D4",
-            "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
-          ],
-          A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
-        },
-        turnSeat: 0,
-        phase: "play",
-        scores: { A: 3665, B: 2170 },
-      })
-    : stockOut
-      ? (() => {
-          const s = buildCrowdedTable();
-          const leftover = s.round.stock;
-          s.round.stock = [];
-          s.round.stockExhausted = true;
-          // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
-          if (params.has("lixo")) {
-            const fits = leftover.find((card) =>
-              s.round.melds.A.some((meld) => {
-                if (meld.slots.some((slot) => slot.isWild)) return false;
-                const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
-                return next !== null && !next.slots.some((slot) => slot.isWild);
-              }),
-            );
-            if (fits) s.round.discardPile = [...s.round.discardPile, fits];
-          }
-          return s;
-        })()
-      : pileOpening
-        ? pileOpeningTable
-        : lopsided
-          ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
-          : crowded
-            ? buildCrowdedTable()
-            : notOpened
-              ? notOpenedTable
-              : openedTable;
+// /dev/mesa?max: a hand whose lined-up melds add up to less than it can open with (35, 85 at
+// most, minimum 120). /dev/mesa?max=2: three melds.
+const maxHand = params.get("max");
+const maxTable = () => {
+  const s = setupGame({
+    hands: {
+      0:
+        maxHand === "2"
+          ? "S4 S5 S6 S9 H2 H7 H8 H9 C5 C10 CJ CQ CA D2 D9"
+          : "S2 S7 S10 H2 H4 H5 H6 C2 C3 C4 C7 C10 CJ CK DA",
+    },
+    stock: "SK DK HJ H3",
+    pile: "C8 H5",
+    turnSeat: 1,
+    phase: "draw",
+    scores: { A: 4905, B: 1090 },
+  });
+  s.round.openingMinimum.A = 120;
+  return s;
+};
+const state =
+  maxHand !== null
+    ? maxTable()
+    : emptyRivals
+      ? emptyRivalsTable()
+      : lopsidedOpening
+        ? setupGame({
+            hands: { 0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5", 1: "S2 S3", 2: "C10 CQ", 3: "H8 H9" },
+            stock: "H10 HJ C4",
+            pile: "S4 DQ",
+            melds: {
+              B: [
+                "CQ CK CA",
+                "D10 DJ DQ DK S2",
+                "S6 S7 S8 S9 S10 SJ SQ SK",
+                "S3 S4 S5",
+                "H4 H5 H6 H7",
+                "HJ HQ HK",
+                "DA D2 D3 D4",
+                "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
+              ],
+              A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
+            },
+            turnSeat: 0,
+            phase: "play",
+            scores: { A: 3665, B: 2170 },
+          })
+        : stockOut
+          ? (() => {
+              const s = buildCrowdedTable();
+              const leftover = s.round.stock;
+              s.round.stock = [];
+              s.round.stockExhausted = true;
+              // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
+              if (params.has("lixo")) {
+                const fits = leftover.find((card) =>
+                  s.round.melds.A.some((meld) => {
+                    if (meld.slots.some((slot) => slot.isWild)) return false;
+                    const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
+                    return next !== null && !next.slots.some((slot) => slot.isWild);
+                  }),
+                );
+                if (fits) s.round.discardPile = [...s.round.discardPile, fits];
+              }
+              return s;
+            })()
+          : pileOpening
+            ? pileOpeningTable
+            : lopsided
+              ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
+              : crowded
+                ? buildCrowdedTable()
+                : notOpened
+                  ? notOpenedTable
+                  : openedTable;
 // /dev/mesa?vez=Rodrigo: it's the player on our left's turn, with that name.
 const turnName = params.get("vez");
 if (turnName) state.round.turnSeat = 1;
@@ -183,6 +207,13 @@ const seats = [
 ];
 
 export default function TablePreview() {
+  // Dispatch "toggle-takeover" on window: a bot takes over for José, then hands the seat back.
+  const [takenOver, setTakenOver] = useState(false);
+  useEffect(() => {
+    const toggle = () => setTakenOver((on) => !on);
+    window.addEventListener("toggle-takeover", toggle);
+    return () => window.removeEventListener("toggle-takeover", toggle);
+  }, []);
   // Nothing is sent anywhere; the last action is kept on window for e2e checks.
   const controller = useTurnController(view, async (action) => {
     (window as unknown as { lastAction?: unknown }).lastAction = action;
@@ -191,7 +222,7 @@ export default function TablePreview() {
   return (
     <TableScreen
       view={view}
-      seats={seats}
+      seats={seats.map((s, i) => (i === 3 ? { ...s, takenOver } : s))}
       controller={controller}
       lastEvent={turnName ? t.table.drafting : null}
       onMenu={() => {}}

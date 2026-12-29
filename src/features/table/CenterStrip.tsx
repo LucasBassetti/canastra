@@ -12,7 +12,7 @@ export type StatusAction = {
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
-  icon?: "undo" | "close" | "redraw" | "plus";
+  icon?: "undo" | "close" | "plus";
   /** Keep the label next to the icon even beside a primary action (a way back people must find). */
   labeled?: boolean;
 };
@@ -254,7 +254,6 @@ function ActionIcon({ icon }: { icon: NonNullable<StatusAction["icon"]> }) {
   const paths = {
     undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
     close: "M6 6l12 12M18 6 6 18",
-    redraw: "M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4",
     plus: "M12 5v14M5 12h14",
   };
   return (

@@ -51,3 +51,48 @@ describe("adjusting a suggested take", () => {
     expect(hook.result.current.stagedMeldIds.size).toBe(0);
   });
 });
+
+describe("the first card of the round", () => {
+  const firstTurn = async (staged: boolean) => {
+    const { act } = await import("@testing-library/react");
+    const { applyAction } = await import("../../../engine/game");
+    const start = setupGame({
+      turnSeat: 0,
+      isFirstTurn: true,
+      phase: "draw",
+      hands: { 0: "H4 H5 H6 C9 D4" },
+      stock: "CJ S8 SK",
+      opened: { A: true },
+    });
+    const drawn = applyAction(start, 0, { type: "drawFromStock" });
+    if (!drawn.ok) throw new Error(drawn.error.code);
+    const view = projectView(drawn.state, 0);
+    const sent: unknown[] = [];
+    const hook = renderHook(() =>
+      useTurnController(view, async (action) => {
+        sent.push(action);
+        return null;
+      }),
+    );
+    if (staged) act(() => hook.result.current.layDownCards(["H4a", "H5a", "H6a"]));
+    return { act, hook, sent, drawnId: view.turn.drawnCardId as string };
+  };
+
+  it("thrown away, is swapped for another one right away", async () => {
+    const { act, hook, sent, drawnId } = await firstTurn(false);
+    await act(async () => hook.result.current.discardCard(drawnId));
+    expect(sent).toEqual([{ type: "redrawFirstCard" }]);
+  });
+
+  it("any other discard ends the turn as usual", async () => {
+    const { act, hook, sent } = await firstTurn(false);
+    await act(async () => hook.result.current.discardCard("C9a"));
+    expect(sent).toEqual([{ type: "commitTurn", plays: [], discard: "C9a" }]);
+  });
+
+  it("after laying melds, discarding it ends the turn", async () => {
+    const { act, hook, sent, drawnId } = await firstTurn(true);
+    await act(async () => hook.result.current.discardCard(drawnId));
+    expect(sent).toMatchObject([{ type: "commitTurn", discard: drawnId }]);
+  });
+});

@@ -241,8 +241,9 @@ test("a discard that fits the hand gets the pile cue instead of the stock", asyn
   await expect(page.locator(".pile-cue")).toHaveCount(1);
   await expect(page.locator(".draw-cue")).toHaveCount(0);
   await expect(page.getByText(/^Pegar · \d+/)).toBeVisible();
-  // The hand bar counts what the pile take would lay down.
-  await expect(page.getByRole("img", { name: "Pra abrir: 100 de 100 pontos" })).toBeVisible();
+  // The hand bar adds up the melds lined up in the hand; beside it, the most it can open with (here
+  // through the pile).
+  await expect(page.getByRole("img", { name: "Pra abrir: 60 de 100 pontos, dá pra chegar a" })).toBeVisible();
 });
 
 for (const width of [390, 360]) {
@@ -353,7 +354,8 @@ test("the discard target (sort button spot) only discards after the card rests o
     const from = (await hand.getByRole("button").last().boundingBox())!;
     await page.mouse.move(from.x + from.width / 2, from.y + 20);
     await page.mouse.down();
-    await page.waitForTimeout(300);
+    // Well under the 350 ms after which holding still selects instead of dragging.
+    await page.waitForTimeout(80);
     await page.mouse.move(from.x + from.width / 2, from.y + 10, { steps: 3 });
   };
   const bar = page.getByRole("img", { name: /pra descartar/ });
@@ -473,3 +475,42 @@ for (const width of [402, 360]) {
     await page.screenshot({ path: `.context/screenshots/turn-longo-${width}.png` });
   });
 }
+
+for (const width of [402, 360]) {
+  test(`the opening total adds up the melds shown, with the hand's maximum beside (${width}px)`, async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+    await page.goto("/dev/mesa?max");
+    await expect(
+      page.getByRole("img", { name: "Pra abrir: 35 de 120 pontos, dá pra chegar a 85" }),
+    ).toHaveText("3585/120");
+    await page.goto("/dev/mesa?max=2");
+    const total = page.getByRole("img", { name: "Pra abrir: 95 de 120 pontos, dá pra chegar a 105" });
+    await expect(total).toBeVisible();
+    // On a regular phone all three melds fit beside it.
+    const last = (await page.getByRole("button", { name: "Selecionar jogo de 55 pontos" }).boundingBox())!;
+    if (width >= 390) expect(last.x + last.width).toBeLessThanOrEqual((await total.boundingBox())!.x);
+    await page.screenshot({ path: `.context/screenshots/opening-max-${width}.png` });
+  });
+}
+
+test("a bot taking over shows as the robot, without squeezing the names, and turns back", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa");
+  const chip = page.locator("[data-seat='3']");
+  await expect(chip.locator("svg")).toHaveCount(0);
+  const before = (await chip.boundingBox())!.width;
+  const toggle = () => page.evaluate(() => window.dispatchEvent(new Event("toggle-takeover")));
+  await toggle();
+  await expect(chip.locator("[data-arrived]")).toBeVisible();
+  await expect(chip.locator("[data-arrived]")).toHaveCount(0);
+  await expect(chip.locator("svg")).toHaveCount(1);
+  await expect(chip).toContainText("José");
+  expect((await chip.boundingBox())!.width).toBeCloseTo(before, 0);
+  await toggle();
+  await expect(chip.locator("[data-arrived]")).toBeVisible();
+  await expect(chip.locator("svg")).toHaveCount(0);
+});

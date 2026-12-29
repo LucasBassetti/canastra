@@ -11,6 +11,8 @@ type HandGroupsBarProps = {
   openingNeed: number | null;
   /** Points laid down this turn toward the opening; shown instead of the hand's total while set. */
   laidPoints?: number | null;
+  /** The most this hand can open with; shown raised beside the total when it's more than that. */
+  maxPoints?: number | null;
   onSelectGroup: (ids: CardId[]) => void;
   onOrganize: () => void;
   /** One card selected and it can go to the pile now: the sort button turns into a trash button. */
@@ -29,6 +31,7 @@ export function HandGroupsBar({
   groups,
   openingNeed,
   laidPoints = null,
+  maxPoints = null,
   onSelectGroup,
   onOrganize,
   onDiscard,
@@ -40,6 +43,7 @@ export function HandGroupsBar({
 }: HandGroupsBarProps) {
   const total = laidPoints ?? groups.reduce((sum, g) => sum + g.points, 0);
   const reached = openingNeed !== null && total >= openingNeed;
+  const more = maxPoints !== null && maxPoints > total ? maxPoints : null;
 
   const sortButton = (
     <button
@@ -92,7 +96,7 @@ export function HandGroupsBar({
       </button>
       {/* overflow-hidden keeps the pill inside its column; the group list scrolls on its own. */}
       <div className="flex h-10 min-w-0 flex-1 items-center overflow-hidden rounded-full bg-felt-950/60 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
-        <div className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto pl-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto pr-1.5 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {groups.length === 0 ? (
             <span className="truncate text-[14px] text-white/55">{t.table.noHandMelds}</span>
           ) : (
@@ -103,11 +107,11 @@ export function HandGroupsBar({
                 disabled={!canSelect}
                 aria-label={t.table.groupLabel(g.points)}
                 onClick={() => onSelectGroup(g.cards.map((c) => c.id))}
-                className="flex h-full shrink-0 items-center gap-1.5 rounded-full px-1.5 text-[16px] font-bold tabular-nums disabled:cursor-default"
+                className="flex h-full shrink-0 items-center gap-1 rounded-full px-[3px] text-[16px] font-bold tabular-nums disabled:cursor-default"
               >
                 <span
                   aria-hidden="true"
-                  className="size-3 rounded-full"
+                  className="size-2.5 rounded-full"
                   style={{ background: GROUP_COLORS[i % GROUP_COLORS.length] }}
                 />
                 {g.points}
@@ -118,13 +122,20 @@ export function HandGroupsBar({
         {openingNeed !== null && (
           <span
             role="img"
-            aria-label={t.table.openingProgressLabel(total, openingNeed)}
-            // Yellow while short of the minimum, green once it's reached.
-            className={`flex shrink-0 items-center border-l border-white/10 pr-3.5 pl-2.5 text-[16px] font-extrabold tabular-nums ${
-              reached ? "text-[#4ade80]" : "text-turn"
-            }`}
+            aria-label={t.table.openingProgressLabel(total, openingNeed, more)}
+            className="flex shrink-0 items-center pr-3.5 pl-1 text-[16px] tracking-tight font-extrabold tabular-nums"
           >
-            {total}/{openingNeed}
+            {/* Yellow while short of the minimum, green once it's reached. */}
+            <span className={reached ? "text-[#4ade80]" : "text-turn"}>{total}</span>
+            {more !== null && (
+              // Raised beside the total: what it can grow to. Green when that already opens.
+              <span
+                className={`relative -top-1.5 mx-px text-[11px] leading-none font-bold ${more >= openingNeed ? "text-[#4ade80]" : "text-white/65"}`}
+              >
+                {more}
+              </span>
+            )}
+            <span className="font-semibold text-white/60">/{openingNeed}</span>
           </span>
         )}
       </div>

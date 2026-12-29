@@ -219,7 +219,7 @@
   }
 }
 
-/* Someone took this seat: the avatar turns over like a coin, and a ring marks who arrived. */
+/* Someone else plays here now: the avatar turns over like a coin, and a ring marks who arrived. */
 @keyframes seat-turn-out {
   from {
     scale: 1 1;
@@ -258,7 +258,7 @@
   animation: seat-ring 1800ms ease-out both;
 }
 
-/* Without motion the initial simply replaces the robot; the ring still shows. */
+/* Without motion the new face simply replaces the old one; the ring still shows. */
 .seat-face-out {
   opacity: 0;
 }
