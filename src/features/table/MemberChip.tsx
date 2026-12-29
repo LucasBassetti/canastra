@@ -12,7 +12,8 @@ export function MemberChip({ seat }: { seat: SeatViewModel }) {
       }`}
     >
       <SeatAvatar
-        kind={seat.isBot ? "bot" : "human"}
+        // A bot playing for someone who's away shows as the robot, next to the person's name.
+        kind={seat.isBot || seat.takenOver ? "bot" : "human"}
         name={seat.name}
         iconSize={18}
         className={`size-8 text-[16px] ${
@@ -25,8 +26,8 @@ export function MemberChip({ seat }: { seat: SeatViewModel }) {
         </span>
         <span className="truncate whitespace-nowrap text-[13px] font-semibold tabular-nums opacity-85">
           {seat.isActive ? t.table.playing : t.table.handCount(seat.handCount)}
-          {seat.takenOver ? ` · ${t.table.botPlaying}` : ""}
         </span>
+        {seat.takenOver && <span className="sr-only">{t.table.botPlaying}</span>}
       </span>
     </div>
   );

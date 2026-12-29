@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { analyzeTake, type TakeAnalysis } from "../../../bot/suggest";
-import { type Card, type CardId, cardPoints } from "../../../engine/cards";
+import { analyzeTake, maxOpeningPoints, type TakeAnalysis } from "../../../bot/suggest";
+import type { Card, CardId } from "../../../engine/cards";
 import { arrangeMeld, type Meld } from "../../../engine/melds";
 import {
   type PlayContext,
@@ -29,8 +29,8 @@ export type TurnController = {
   drawnCardId: CardId | null;
   /** Whether the top of the discard pile works for us (shown on the pile and in hints). */
   takeAnalysis: TakeAnalysis;
-  /** Before the team opens, when the pile fits: points the suggested take lays down (pile card included). */
-  pileOpeningPoints: number | null;
+  /** Before the team opens: the most points the hand can open with (through the pile when it fits). */
+  maxOpening: number | null;
   /** Before the team opens: points laid down this turn (pile card included) against the minimum. */
   opening: { laid: number; need: number } | null;
   /** Plays laid down this turn but not sent yet (shared live with the table). */
@@ -48,7 +48,6 @@ export type TurnController = {
     extend: boolean;
     undo: boolean;
     goOut: boolean;
-    redraw: boolean;
     confirmTake: boolean;
     /** Stock empty at the start of the turn: the round can be ended. */
     endRound: boolean;
@@ -76,7 +75,6 @@ export type TurnController = {
   discardCard: (cardId: CardId) => void;
   undo: () => void;
   goOut: () => void;
-  redraw: () => void;
   endRound: () => void;
   confirmGoOut: { open: boolean; confirm: () => void; cancel: () => void };
 };
@@ -123,6 +121,8 @@ export function useTurnController(
   const minimum = view.openingMinimum[team];
   const drawPhase = isMyTurn && view.turn.phase === "draw";
   const playPhase = isMyTurn && view.turn.phase === "play";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only changes with the server state
+  const maxOpening = useMemo(() => maxOpeningPoints(view, drawPhase), [view.version, view.seat]);
 
   const context = (hand: readonly Card[], skipMinimum: boolean): PlayContext => {
     let n = 0;
@@ -240,7 +240,14 @@ export function useTurnController(
     setStaged((s) => s.slice(0, -1));
   };
 
+  // The round's first player may throw the drawn card away and draw another (REGRAS §5.1):
+  // discarding that card does it, with no separate step.
+  const swapsFirstCard = playPhase && view.turn.canRedraw && staged.length === 0 && view.stockCount > 0;
+
   const commit = (discard: CardId | null) => {
+    if (swapsFirstCard && discard !== null && discard === view.turn.drawnCardId) {
+      return void run({ type: "redrawFirstCard" });
+    }
     const r = resolveTurnEnd(context(view.hand, false), staged, discard);
     if (!r.ok) return fail(r.error);
     const action: Action = { type: "commitTurn", plays: staged, discard };
@@ -295,7 +302,6 @@ export function useTurnController(
     extend: (playPhase || taking) && !busy && selected.size >= 1,
     undo: (playPhase || taking) && !busy && staged.length > 0,
     goOut: playPhase && !busy && emptyHand && hasCleanCanasta(preview.melds),
-    redraw: playPhase && !busy && view.turn.canRedraw && staged.length === 0,
     confirmTake: taking && !busy && takeCheck?.ok === true,
     endRound: drawPhase && !taking && !busy && view.stockCount === 0,
   };
@@ -317,6 +323,8 @@ export function useTurnController(
   } else if (playPhase) {
     if (can.goOut) hint = t.hints.canGoOut;
     else if (selected.size === 0) hint = t.hints.selectCards;
+    else if (swapsFirstCard && selected.size === 1 && selected.has(view.turn.drawnCardId ?? ""))
+      hint = t.hints.swapFirstCard;
     else {
       const fits = fittingMeldIds.size > 0;
       if (selected.size === 1) hint = fits ? t.hints.oneSelectedFits : t.hints.oneSelected;
@@ -336,13 +344,7 @@ export function useTurnController(
     drawnCardId: playPhase ? view.turn.drawnCardId : null,
     takeAnalysis,
     stagedPlays: staged,
-    pileOpeningPoints:
-      drawPhase && !taking && !opened && takeAnalysis.kind === "fits" && top
-        ? takeAnalysis.plays
-            .flatMap((p) => p.cardIds)
-            .map((id) => [...view.hand, top].find((card) => card.id === id))
-            .reduce((sum, card) => sum + (card ? cardPoints(card) : 0), 0)
-        : null,
+    maxOpening,
     opening:
       !opened && (taking || playPhase) && staged.length > 0
         ? { laid: preview.laidPoints, need: minimum }
@@ -378,7 +380,6 @@ export function useTurnController(
     },
     undo,
     goOut: () => commit(null),
-    redraw: () => void run({ type: "redrawFirstCard" }),
     endRound: () => void run({ type: "endRound" }),
     confirmGoOut: {
       open: goOutPending !== null,

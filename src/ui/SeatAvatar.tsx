@@ -2,16 +2,17 @@ import { useEffect, useState } from "react";
 
 type Occupant = { kind: "empty" | "bot" | "human"; name: string | null };
 
-/** How long the ring around someone who just sat down stays (see .seat-arrived in index.css). */
+/** How long the ring around whoever just took the seat stays (see .seat-arrived in index.css). */
 const ARRIVED_MS = 1800;
 
 const sameOccupant = (a: Occupant, b: Occupant) =>
   a.kind === b.kind && (a.kind !== "human" || a.name === b.name);
 
 /**
- * Who sits here: a person's initial, a robot, or "+" for a free seat. When a person takes the
- * seat, the avatar turns over like a coin (robot out, initial in) and a ring marks it for a
- * moment. Nothing plays on first render, nor when a bot sits down or a seat empties.
+ * Who plays here: a person's initial, a robot, or "+" for a free seat. When a person takes the
+ * seat, or a robot takes over for one and hands it back, the avatar turns over like a coin and a
+ * ring marks it for a moment. Nothing plays on first render, when a bot fills a free seat or
+ * when a seat empties.
  */
 export function SeatAvatar({
   kind,
@@ -23,7 +24,7 @@ export function SeatAvatar({
   const [left, setLeft] = useState<Occupant | null>(null);
   if (!sameOccupant(current, { kind, name })) {
     setCurrent({ kind, name });
-    setLeft(kind === "human" ? current : null);
+    setLeft(kind === "human" || (kind === "bot" && current.kind === "human") ? current : null);
   }
   useEffect(() => {
     if (!left) return;

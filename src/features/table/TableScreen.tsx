@@ -1,6 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable";
 import { type ReactNode, useEffect, useMemo, useRef } from "react";
-import { bestOpeningMelds } from "../../../bot/opening";
 import type { Card, CardId } from "../../../engine/cards";
 import { isDirty, type Meld } from "../../../engine/melds";
 import { otherTeam, type Seat } from "../../../engine/types";
@@ -89,10 +88,6 @@ export function TableScreen({
     onScreen.current = true;
   }, []);
   const groups = useMemo(() => detectHandGroups(hand.cards), [hand.cards]);
-  // What the hand could open with, which can be more than the melds lined up in it: they leave
-  // out wilds that would spoil a clean run. Two cards stay: one to discard, one to keep.
-  const opened = view.opened[view.team];
-  const reachable = useMemo(() => (opened ? null : bestOpeningMelds(c.hand, 2).points), [opened, c.hand]);
   const activeName = seats[view.turn.seat]?.name ?? t.table.bot;
   const selectedCard = c.hand.find((card) => c.selectedIds.has(card.id));
   const drawnCard = c.hand.find((card) => card.id === c.drawnCardId) ?? null;
@@ -110,7 +105,6 @@ export function TableScreen({
       disabled: !c.can.confirmTake,
     });
   } else {
-    if (c.can.redraw) actions.push({ label: t.actions.redraw, onPress: c.redraw, icon: "redraw" });
     if (c.can.goOut) actions.push({ label: t.actions.goOut, onPress: c.goOut, primary: true });
   }
 
@@ -274,9 +268,8 @@ export function TableScreen({
           <HandGroupsBar
             groups={groups}
             openingNeed={view.opened[view.team] ? null : view.openingMinimum[view.team]}
-            // While laying down: what's laid. Before taking a pile that fits: what the take reaches.
-            // Otherwise: the most the hand can open with.
-            laidPoints={c.opening?.laid ?? c.pileOpeningPoints ?? reachable}
+            laidPoints={c.opening?.laid ?? null}
+            maxPoints={c.opening ? null : c.maxOpening}
             onSelectGroup={c.selectCards}
             onOrganize={hand.organize}
             onDiscard={c.discardSelected}

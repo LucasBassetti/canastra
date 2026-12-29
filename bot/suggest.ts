@@ -107,3 +107,20 @@ export function analyzeTake(view: PlayerView): TakeAnalysis {
   const need = view.openingMinimum[view.team];
   return have < need ? { kind: "needsPoints", have, need } : { kind: "blocked" };
 }
+
+/**
+ * The most points this hand can open with now: from the hand alone, or through the pile when
+ * its top card makes a clean run with it. Null once the team has opened.
+ */
+export function maxOpeningPoints(view: PlayerView, canTakePile: boolean): number | null {
+  const { hand } = view;
+  if (view.opened[view.team]) return null;
+  const fromHand = bestOpeningMelds(hand, 2).points;
+  const top = view.discardPile.at(-1);
+  if (!canTakePile || !top || locksDiscardPile(top)) return fromHand;
+  const withTop = findCleanRuns([top, ...hand]).find((run) => run.includes(top));
+  if (!withTop) return fromHand;
+  const rest = hand.filter((c) => !withTop.includes(c));
+  const best = bestOpeningMelds(rest, keepAfterTake(view), withTop.length >= 7).points;
+  return Math.max(fromHand, points(withTop) + best);
+}

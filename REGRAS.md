@@ -98,7 +98,7 @@ O descarte é opcional só quando o jogador bate (seção 7).
 
 ### 5.1 Primeira vez da rodada
 
-O lixo começa vazio, então quem joga primeiro compra do monte. Se não quiser a carta comprada, pode descartá-la (ela abre o lixo) e comprar outra do monte. Depois segue a vez normal: baixa se quiser e descarta. Isso vale só pra primeira jogada da rodada.
+O lixo começa vazio, então quem joga primeiro compra do monte. Se não quiser a carta comprada, pode descartá-la (ela abre o lixo) e comprar outra do monte. Depois segue a vez normal: baixa se quiser e descarta. Isso vale só pra primeira jogada da rodada. No app, descartar a carta comprada já compra a outra.
 
 ## 6. Abertura e pegar o lixo
 
