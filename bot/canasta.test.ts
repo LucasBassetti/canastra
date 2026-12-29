@@ -385,3 +385,20 @@ describe("bot saves its locks for the end of the round", () => {
     expect(discarded(chooseAction(projectView(state, 1)))).not.toBe("H2a");
   });
 });
+
+describe("bot that empties its hand taking the pile", () => {
+  it("goes out, even when it would rather keep playing", () => {
+    const state = setupGame({
+      hands: { 1: "H2 H4" },
+      pile: "H3",
+      stock: longStock,
+      melds: { A: ["C3 C4 C5 C6 C7 C8 C9"], B: ["D3 D4 D5 D6 D7 D8 D9"] },
+    });
+    const taken = applyAction(state, 1, chooseAction(projectView(state, 1)));
+    if (!taken.ok) throw new Error(taken.error.code);
+    expect(taken.state.round.hands[1]).toHaveLength(0);
+    const done = applyAction(taken.state, 1, chooseAction(projectView(taken.state, 1)));
+    if (!done.ok) throw new Error(done.error.code);
+    expect(done.state.status).not.toBe("playing");
+  });
+});

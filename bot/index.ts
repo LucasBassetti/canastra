@@ -186,6 +186,8 @@ export function planNewMelds(hand: readonly Card[], allowWilds: boolean) {
 }
 
 function chooseCommit(view: PlayerView): Action {
+  // Taking the pile used up the whole hand (only legal with a clean canasta): all that's left is going out.
+  if (view.hand.length === 0) return { type: "commitTurn", plays: [], discard: null };
   const team = view.team;
   const ctx = context(view);
   const lateGame = view.stockCount <= LATE_GAME_STOCK;
