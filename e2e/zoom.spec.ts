@@ -69,7 +69,7 @@ test("with the automatic zoom off, picking cards moves nothing", async ({ browse
   await openTable(page, "?cheia&jogar");
   const before = [await cardWidth(page, "us"), await cardWidth(page, "them")];
   await pick(page, /^Ás de espadas/);
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(3600); // longer than the automatic zoom waits for one card
   expect([await cardWidth(page, "us"), await cardWidth(page, "them")]).toEqual(before);
   await expect(page.locator(".slim-strip")).toHaveCount(0);
 });
@@ -83,8 +83,10 @@ test("the automatic zoom follows the turn until a magnifier is touched", async (
   await expect(strip).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Diminuir/ })).toHaveCount(0);
 
-  // A card that fits none of our melds: theirs.
+  // A card that fits none of our melds: theirs, but only after a while (another tap may follow).
   await pick(page, /^Ás de espadas/);
+  await page.waitForTimeout(2000);
+  await expect(page.getByRole("button", { name: /^Diminuir/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Diminuir os jogos deles" })).toBeVisible();
   await expect(strip).toBeVisible();
   // Letting go of it puts the table back.
