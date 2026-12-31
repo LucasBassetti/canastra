@@ -514,3 +514,17 @@ test("a bot taking over shows as the robot, without squeezing the names, and tur
   await expect(chip.locator("[data-arrived]")).toBeVisible();
   await expect(chip.locator("svg")).toHaveCount(0);
 });
+
+test("a pile that only opens with a shorter run can be taken; short of points, it says how many", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2 });
+  await page.goto("/dev/mesa?minimo=100");
+  await expect(page.getByText("encaixa!")).toBeVisible();
+  await page.getByRole("button", { name: /^Pegar o lixo/ }).click();
+  await expect(page.getByRole("button", { name: "Pegar o lixo", exact: true })).toBeEnabled();
+  await page.screenshot({ path: ".context/screenshots/take-shorter-run-393.png" });
+
+  await page.goto("/dev/mesa?minimo=120");
+  await expect(page.getByText("encaixa, faltam 5 pts")).toBeVisible();
+});

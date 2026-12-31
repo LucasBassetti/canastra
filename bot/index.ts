@@ -21,9 +21,10 @@ import {
 import type { PlayerView } from "../engine/view";
 import { chooseDiscard } from "./discard";
 import { takeRisk } from "./knowledge";
-import { bestOpeningMelds, cleanestOpeningMelds } from "./opening";
+import { cleanestOpening } from "./opening";
 import {
   cardsToClean,
+  cleanRunWindows,
   findCleanRuns,
   findDirtyRun,
   isWildCard,
@@ -134,23 +135,25 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
     }
   }
 
-  const withTop = findCleanRuns([top, ...view.hand]).find((run) => run.includes(top));
-  if (withTop) {
-    const first: Play = { type: "newMeld", cardIds: withTop.map((c) => c.id) };
-    if (opened) candidates.push([first]);
-    else {
-      // Opening through the pile: add the other melds worth the most points that still leave
-      // a card to discard and one to keep (the rest of the pile joins the hand too).
-      const rest = without(view.hand, withTop);
-      // Like the suggestion people get: clean melds first, and only what reaches the minimum.
-      // Wilds and spare runs stay in hand for clean canastas later.
-      const need = ctx.openingMinimum - points(withTop);
-      const cleanest = cleanestOpeningMelds(rest, keepAfterTake(view), need, withTop.length >= 7);
-      if (cleanest) candidates.push([first, ...cleanest.plays]);
-      const best = bestOpeningMelds(rest, keepAfterTake(view), withTop.length >= 7);
-      candidates.push([first, ...best.plays]);
-      candidates.push([first, ...planNewMelds(rest, true).plays]);
-    }
+  if (opened) {
+    // The longest run with the top card, or a shorter one when that leaves too few cards in hand.
+    const all = [top, ...view.hand];
+    const longest = findCleanRuns(all).filter((run) => run.includes(top));
+    const shorter = cleanRunWindows(all)
+      .filter((run) => run.includes(top))
+      .sort((x, y) => y.length - x.length);
+    for (const run of [...longest, ...shorter])
+      candidates.push([{ type: "newMeld", cardIds: run.map((c) => c.id) }]);
+  } else {
+    // Opening through the pile: clean melds first, and only what reaches the minimum. Wilds and
+    // spare runs stay in hand for clean canastas later.
+    const plays = cleanestOpening({
+      hand: view.hand,
+      keepInHand: keepAfterTake(view),
+      top,
+      need: ctx.openingMinimum,
+    });
+    if (plays) candidates.push(plays);
   }
 
   candidates.push(...ontoCanasta);

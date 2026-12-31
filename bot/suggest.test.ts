@@ -1,9 +1,54 @@
 import { describe, expect, it } from "vitest";
+import { type Card, cardPoints, createDeck } from "../engine/cards";
+import { arrangeMeld, isDirty } from "../engine/melds";
 import { setupGame } from "../engine/testing";
 import { projectView } from "../engine/view";
-import { analyzeTake } from "./suggest";
+import { planTake } from "./index";
+import { mostOpeningPoints } from "./opening";
+import { analyzeTake, maxOpeningPoints } from "./suggest";
 
 const analyze = (s: Parameters<typeof setupGame>[0]) => analyzeTake(projectView(setupGame(s), 1));
+
+/** Hands from two suits and the jokers (many melds to combine), always the same ones. */
+function randomHands(count: number, size: number): Card[][] {
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const deck = createDeck().filter((c) => c.suit !== "D" && c.suit !== "C");
+  return Array.from({ length: count }, () => {
+    const left = [...deck];
+    return Array.from({ length: size }, () => left.splice(Math.floor(random() * left.length), 1)[0] as Card);
+  });
+}
+
+/** The same answer the slow way: every subset that is a meld, in every combination. */
+function bruteForcePoints(cards: readonly Card[], keep: number, firstIsPileTop: boolean): number {
+  const at = (mask: number) => cards.filter((_, i) => mask & (1 << i));
+  const melds: Array<{ mask: number; clean: boolean }> = [];
+  for (let mask = 1; mask < 1 << cards.length; mask++) {
+    const arrangement = arrangeMeld(at(mask));
+    if (arrangement) melds.push({ mask, clean: !isDirty(arrangement) });
+  }
+  let best = 0;
+  const seen = new Set<string>();
+  const lay = (used: number, canasta: boolean) => {
+    if (seen.has(`${used}${canasta}`)) return;
+    seen.add(`${used}${canasta}`);
+    const laid = at(used);
+    if (cards.length - laid.length >= keep || canasta)
+      best = Math.max(
+        best,
+        laid.reduce((sum, c) => sum + cardPoints(c), 0),
+      );
+    for (const m of melds)
+      if (!(m.mask & used)) lay(used | m.mask, canasta || (m.clean && at(m.mask).length >= 7));
+  };
+  if (!firstIsPileTop) lay(0, false);
+  else for (const m of melds) if (m.clean && m.mask & 1) lay(m.mask, at(m.mask).length >= 7);
+  return best;
+}
 
 describe("analyzeTake", () => {
   it("reports an empty or locked pile", () => {
@@ -35,6 +80,41 @@ describe("analyzeTake", () => {
     state.round.openingMinimum.B = 100;
     const r = analyzeTake(projectView(state, 1));
     expect(r.kind).toBe("fits");
+  });
+
+  it("keeps a 2 out of the pile's run when another meld needs it to open", () => {
+    // 3♥ 4♥ 5♥ (15) + 10♥ J♥ 2♥ (30) + Q♣ K♣ A♣ (35) + Q♦ K♦ A♦ (35) = 115. The longest run with
+    // the 4♥ takes the 2♥ too and leaves only 90.
+    const state = setupGame({
+      hands: { 1: "S8 H3 H5 H10 HJ H2 C4 C5 CQ CK CA D8 DQ DK DA" },
+      pile: "C8 D9 S6 C6 D7 S10 C10 D10 H4",
+    });
+    state.round.openingMinimum.B = 100;
+    const view = projectView(state, 1);
+    const r = analyzeTake(view);
+    expect(r.kind).toBe("fits");
+    if (r.kind === "fits") expect(r.plays[0]?.cardIds.sort()).toEqual(["H3a", "H4a", "H5a"]);
+    expect(maxOpeningPoints(view, true)).toBe(115);
+    // The bot sees the same take.
+    expect(planTake(view, view.discardPile.at(-1) as Card)).not.toBeNull();
+
+    state.round.openingMinimum.B = 120;
+    expect(analyzeTake(projectView(state, 1))).toEqual({ kind: "needsPoints", have: 115, need: 120 });
+  });
+
+  it("takes with a shorter run when the longest would empty the hand", () => {
+    // Opened, no clean canasta, one-card pile: 3♥–6♥ would leave nothing to discard and keep.
+    const r = analyze({ hands: { 1: "H3 H4 H5 C9" }, pile: "H6", opened: { B: true } });
+    expect(r.kind).toBe("fits");
+    if (r.kind === "fits") expect(r.plays[0]?.cardIds.sort()).toEqual(["H4a", "H5a", "H6a"]);
+  });
+
+  it("finds the most points any set of melds can open with", () => {
+    for (const hand of randomHands(60, 9)) {
+      expect(mostOpeningPoints({ hand, keepInHand: 2 })).toBe(bruteForcePoints(hand, 2, false));
+      const [top, ...rest] = hand as [Card, ...Card[]];
+      expect(mostOpeningPoints({ hand: rest, keepInHand: 1, top })).toBe(bruteForcePoints(hand, 1, true));
+    }
   });
 
   it("doesn't count a canasta bonus toward the pile opening", () => {
