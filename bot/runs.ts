@@ -97,6 +97,27 @@ function cleanRunsForSuit(cards: Card[], _suit: Suit): Card[][] {
 }
 
 /**
+ * Every clean run of three cards or more the hand can make, including pieces of longer ones.
+ * When both copies of a card are present, the one listed first is used, as in `findCleanRuns`.
+ */
+export function cleanRunWindows(hand: readonly Card[]): Card[][] {
+  const runs: Card[][] = [];
+  for (const suit of SUITS) {
+    const at = new Map<number, Card>();
+    for (const c of hand) if (c.suit === suit) for (const p of positionsOf(c)) if (!at.has(p)) at.set(p, c);
+    for (let from = 1; from <= 12; from++) {
+      const run: Card[] = [];
+      for (let p = from; at.has(p); p++) {
+        run.push(at.get(p) as Card);
+        // A run from ace to ace would use the same one twice.
+        if (run.length >= 3 && new Set(run).size === run.length) runs.push([...run]);
+      }
+    }
+  }
+  return runs;
+}
+
+/**
  * Every dirty run one wild can make with the naturals of a suit (two or more naturals plus the
  * wild, filling a gap or sitting at an end). A 2 counts as a natural in its own slot
  * (A♥ 2♥ + wild), never as a second wild.

@@ -140,61 +140,84 @@ const maxTable = () => {
   s.round.openingMinimum.A = 120;
   return s;
 };
+// /dev/mesa?minimo=100: nobody of ours has opened, and the pile's 4♥ opens with 115 points, but
+// only when the 2♥ stays out of its run. Any minimum above 115 says how many points are missing.
+const minimum = params.get("minimo");
+const minimumTable = () => {
+  const s = setupGame({
+    hands: { 0: "S8 H3 H5 H10 HJ H2 C4 C5 CQ CK CA D8 DQ DK DA", 1: "S3 S5", 2: "D3 D5", 3: "S9 C9" },
+    stock: "SK DK HJ H3",
+    pile: "C8 D9 S6 C6 D7 S10 C10 D10 H4",
+    melds: { B: ["S7 S8 S2 S10 SJ", "H6 H7 H8"] },
+    turnSeat: 0,
+    phase: "draw",
+    scores: { A: 2345, B: -250 },
+  });
+  s.round.openingMinimum.A = Number(minimum);
+  return s;
+};
 const state =
-  maxHand !== null
-    ? maxTable()
-    : emptyRivals
-      ? emptyRivalsTable()
-      : lopsidedOpening
-        ? setupGame({
-            hands: { 0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5", 1: "S2 S3", 2: "C10 CQ", 3: "H8 H9" },
-            stock: "H10 HJ C4",
-            pile: "S4 DQ",
-            melds: {
-              B: [
-                "CQ CK CA",
-                "D10 DJ DQ DK S2",
-                "S6 S7 S8 S9 S10 SJ SQ SK",
-                "S3 S4 S5",
-                "H4 H5 H6 H7",
-                "HJ HQ HK",
-                "DA D2 D3 D4",
-                "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
-              ],
-              A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
-            },
-            turnSeat: 0,
-            phase: "play",
-            scores: { A: 3665, B: 2170 },
-          })
-        : stockOut
-          ? (() => {
-              const s = buildCrowdedTable();
-              const leftover = s.round.stock;
-              s.round.stock = [];
-              s.round.stockExhausted = true;
-              // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
-              if (params.has("lixo")) {
-                const fits = leftover.find((card) =>
-                  s.round.melds.A.some((meld) => {
-                    if (meld.slots.some((slot) => slot.isWild)) return false;
-                    const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
-                    return next !== null && !next.slots.some((slot) => slot.isWild);
-                  }),
-                );
-                if (fits) s.round.discardPile = [...s.round.discardPile, fits];
-              }
-              return s;
-            })()
-          : pileOpening
-            ? pileOpeningTable
-            : lopsided
-              ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
-              : crowded
-                ? buildCrowdedTable()
-                : notOpened
-                  ? notOpenedTable
-                  : openedTable;
+  minimum !== null
+    ? minimumTable()
+    : maxHand !== null
+      ? maxTable()
+      : emptyRivals
+        ? emptyRivalsTable()
+        : lopsidedOpening
+          ? setupGame({
+              hands: {
+                0: "H2 SK SA HQ JK HA C9 CJ D3 D4 D5 D7 D8 D9 D5",
+                1: "S2 S3",
+                2: "C10 CQ",
+                3: "H8 H9",
+              },
+              stock: "H10 HJ C4",
+              pile: "S4 DQ",
+              melds: {
+                B: [
+                  "CQ CK CA",
+                  "D10 DJ DQ DK S2",
+                  "S6 S7 S8 S9 S10 SJ SQ SK",
+                  "S3 S4 S5",
+                  "H4 H5 H6 H7",
+                  "HJ HQ HK",
+                  "DA D2 D3 D4",
+                  "CA C2 C3 C4 C5 C6 C7 C8 C9 D2",
+                ],
+                A: ["D6 D7 D8 D9", "HA H2 H3", "S9 S10 JK"],
+              },
+              turnSeat: 0,
+              phase: "play",
+              scores: { A: 3665, B: 2170 },
+            })
+          : stockOut
+            ? (() => {
+                const s = buildCrowdedTable();
+                const leftover = s.round.stock;
+                s.round.stock = [];
+                s.round.stockExhausted = true;
+                // /dev/mesa?fim&lixo: the last discard fits one of our clean melds, so both choices show.
+                if (params.has("lixo")) {
+                  const fits = leftover.find((card) =>
+                    s.round.melds.A.some((meld) => {
+                      if (meld.slots.some((slot) => slot.isWild)) return false;
+                      const next = arrangeMeld([...meld.slots.map((slot) => slot.card), card]);
+                      return next !== null && !next.slots.some((slot) => slot.isWild);
+                    }),
+                  );
+                  if (fits) s.round.discardPile = [...s.round.discardPile, fits];
+                }
+                return s;
+              })()
+            : pileOpening
+              ? pileOpeningTable
+              : lopsided
+                ? buildCrowdedTable(CROWDED_TABLE.ourMelds.slice(4))
+                : crowded
+                  ? buildCrowdedTable()
+                  : notOpened
+                    ? notOpenedTable
+                    : openedTable;
 // /dev/mesa?zoom: the automatic zoom (a menu option in the game) is on.
 const autoZoom = params.has("zoom");
 // /dev/mesa?vez=Rodrigo: it's the player on our left's turn, with that name.
