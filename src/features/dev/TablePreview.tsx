@@ -195,15 +195,27 @@ const state =
                 : notOpened
                   ? notOpenedTable
                   : openedTable;
+// /dev/mesa?zoom: the automatic zoom (a menu option in the game) is on.
+const autoZoom = params.has("zoom");
 // /dev/mesa?vez=Rodrigo: it's the player on our left's turn, with that name.
 const turnName = params.get("vez");
 if (turnName) state.round.turnSeat = 1;
+// /dev/mesa?cheia&jogar: the same table after drawing (time to lay down and discard).
+if (params.has("jogar")) {
+  state.round.phase = "play";
+  state.round.drawnCardId = state.round.hands[0].at(-1)?.id ?? null;
+}
+// /dev/mesa?placar=4905,-1250: our score and theirs.
+const scores = params.get("placar")?.split(",").map(Number);
+if (scores) state.scores = { A: scores[0] ?? 0, B: scores[1] ?? 0 };
+// /dev/mesa?nomes=Lorhanna,Marcielly,Rodrigo: the other players, in seat order.
+const names = params.get("nomes")?.split(",") ?? [];
 const view = projectView(state, 0);
 const seats = [
   { name: "Você", isBot: false, takenOver: false },
-  { name: turnName ?? "Marcia", isBot: !turnName, takenOver: false },
-  { name: "Maria", isBot: false, takenOver: false },
-  { name: "José", isBot: false, takenOver: false },
+  { name: turnName ?? names[0] ?? "Marcia", isBot: !turnName, takenOver: false },
+  { name: names[1] ?? "Maria", isBot: false, takenOver: false },
+  { name: names[2] ?? "José", isBot: false, takenOver: false },
 ];
 
 export default function TablePreview() {
@@ -226,6 +238,7 @@ export default function TablePreview() {
       controller={controller}
       lastEvent={turnName ? t.table.drafting : null}
       onMenu={() => {}}
+      autoZoom={autoZoom}
     />
   );
 }

@@ -10,7 +10,7 @@ export const SUIT_SYMBOL: Record<Suit, string> = {
   D: "♦︎",
   C: "♣︎",
 };
-export type CardSize = "meld" | "pile" | "hand";
+export type CardSize = "meld" | "pile" | "mini" | "hand";
 
 const SIZE_CLASSES: Record<
   CardSize,
@@ -30,6 +30,14 @@ const SIZE_CLASSES: Record<
     suit: "text-[20px]",
     pip: "text-[40px]",
     jokerLetters: "text-[15px]",
+  },
+  // Stock and pile while the middle of the table is a thin strip: no big pip, larger index.
+  mini: {
+    box: "w-[38px] h-[53px] rounded-[6px]",
+    rank: "text-[21px]",
+    suit: "text-[18px]",
+    pip: "hidden",
+    jokerLetters: "text-[9px]",
   },
   hand: {
     box: "w-[var(--hand-card-w)] h-[calc(var(--hand-card-w)*1.4)] rounded-[8px]",

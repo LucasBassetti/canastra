@@ -102,7 +102,16 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await expect(guest.getByRole("dialog")).toBeVisible();
   await guest.touchscreen.tap(6, 6);
   await expect(guest.getByRole("dialog")).toBeHidden();
+  // The automatic zoom starts off, and the device remembers it once turned on.
   await guest.getByRole("button", { name: "Menu" }).click();
+  const autoZoom = guest.getByRole("switch", { name: /Zoom automático/ });
+  await expect(autoZoom).toHaveAttribute("aria-checked", "false");
+  await autoZoom.click();
+  await expect(autoZoom).toHaveAttribute("aria-checked", "true");
+  await guest.screenshot({ path: ".context/screenshots/menu-zoom-390.png", animations: "disabled" });
+  await guest.reload();
+  await guest.getByRole("button", { name: "Menu" }).click();
+  await expect(autoZoom).toHaveAttribute("aria-checked", "true");
   await expect(guest.getByRole("button", { name: "Recarregar a página" })).toBeVisible();
   await guest.getByLabel("Link ou código da sala").fill(`Entre por este link: ${url}`);
   await guest.screenshot({ path: ".context/screenshots/menu-390.png" });

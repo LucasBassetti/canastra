@@ -9,12 +9,14 @@ import type { PlayerView } from "../../../engine/view";
 import { t } from "../../i18n/pt-BR";
 import { errorMessage } from "../../lib/errors";
 import { getToken } from "../../lib/session";
+import { getAutoZoom, saveAutoZoom } from "../../lib/settings";
 import { alertYourTurn } from "../../lib/turnAlert";
 import { useHeartbeat } from "../../lib/useHeartbeat";
 import { useWakeLock } from "../../lib/useWakeLock";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Screen } from "../../ui/Screen";
+import { SwitchRow } from "../../ui/SwitchRow";
 import { TableScreen } from "../table/TableScreen";
 import type { SeatMeta, TableDraft } from "../table/types";
 import { useTurnController } from "../table/useTurnController";
@@ -98,6 +100,7 @@ function GameTable({
   const navigate = useNavigate();
   const act = useMutation(api.games.act);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [autoZoom, setAutoZoom] = useState(getAutoZoom);
 
   const send = async (action: Action): Promise<string | null> => {
     try {
@@ -132,6 +135,7 @@ function GameTable({
         }
         draft={draft && draft.seat !== view.seat ? draft : null}
         onMenu={() => setMenuOpen(true)}
+        autoZoom={autoZoom}
       />
 
       {showSummary && (
@@ -178,6 +182,17 @@ function GameTable({
           {t.table.round(view.roundNumber)}
         </h2>
         <RoomCodeCard code={roomCode} />
+        <div className="mt-2">
+          <SwitchRow
+            label={t.menu.autoZoom}
+            hint={t.menu.autoZoomHint}
+            checked={autoZoom}
+            onChange={(on) => {
+              setAutoZoom(on);
+              saveAutoZoom(on);
+            }}
+          />
+        </div>
         <div className="mt-4 flex flex-col gap-2">
           <Button variant="secondary" onClick={() => window.location.reload()}>
             {t.menu.reload}

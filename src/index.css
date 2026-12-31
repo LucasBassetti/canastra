@@ -93,6 +93,11 @@
   }
 }
 
+/* While the zoom rearranges the table (see Glide), melds travel past their panel's edges. */
+[data-gliding] .meld-area {
+  overflow: visible;
+}
+
 /* The "new meld" slot pulses gently so it's easy to spot on a busy table. */
 @keyframes slot-pulse {
   0%,
@@ -447,4 +452,14 @@
   .card-pickup {
     animation: card-pickup 220ms cubic-bezier(0.2, 0, 0, 1) both;
   }
+}
+
+/* The middle of the table fades in when it becomes a thin strip (nothing moves: cards aim at it). */
+@keyframes slim-strip {
+  from {
+    opacity: 0;
+  }
+}
+.slim-strip {
+  animation: slim-strip 200ms ease-out both;
 }

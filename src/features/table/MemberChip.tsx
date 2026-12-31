@@ -2,12 +2,14 @@ import { t } from "../../i18n/pt-BR";
 import { SeatAvatar } from "../../ui/SeatAvatar";
 import type { SeatViewModel } from "./types";
 
-/** One player in a team header: avatar, name and card count. The active player gets a yellow ring. */
+/**
+ * One player in a team header: avatar, name and card count. The active player's chip is yellow.
+ */
 export function MemberChip({ seat }: { seat: SeatViewModel }) {
   return (
     <div
       data-seat={seat.seat}
-      className={`flex min-w-0 items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 ${
+      className={`flex min-w-0 items-center gap-1 rounded-full py-0.5 pr-2 pl-0.5 ${
         seat.isActive ? "bg-turn text-ink-black" : "bg-felt-950/60"
       }`}
     >
@@ -16,15 +18,15 @@ export function MemberChip({ seat }: { seat: SeatViewModel }) {
         kind={seat.isBot || seat.takenOver ? "bot" : "human"}
         name={seat.name}
         iconSize={18}
-        className={`size-8 text-[16px] ${
+        className={`size-8 text-[16px] max-[379px]:size-7 ${
           seat.isActive ? "bg-ink-black text-turn" : seat.team === "us" ? "bg-us-strong" : "bg-them-strong"
         }`}
       />
-      <span className="flex min-w-0 flex-col leading-tight">
-        <span className="truncate whitespace-nowrap text-[15px] font-bold">
+      <span className="flex min-w-[58px] flex-col leading-tight">
+        <span className="truncate whitespace-nowrap text-[15px] font-bold max-[379px]:text-[14px]">
           {seat.isMe ? t.table.you : seat.name}
         </span>
-        <span className="truncate whitespace-nowrap text-[13px] font-semibold tabular-nums opacity-85">
+        <span className="truncate whitespace-nowrap text-[13px] font-semibold tabular-nums max-[379px]:text-[12px] opacity-85">
           {seat.isActive ? t.table.playing : t.table.handCount(seat.handCount)}
         </span>
         {seat.takenOver && <span className="sr-only">{t.table.botPlaying}</span>}

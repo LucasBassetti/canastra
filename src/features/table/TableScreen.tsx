@@ -9,6 +9,7 @@ import { CardChip } from "../../ui/CardChip";
 import { PlayingCard } from "../../ui/PlayingCard";
 import { CenterStrip, type StatusAction } from "./CenterStrip";
 import { FlightLayer } from "./FlightLayer";
+import { Glide } from "./Glide";
 import { HandGroupsBar } from "./HandGroupsBar";
 import { HandView } from "./HandView";
 import { detectHandGroups } from "./handGroups";
@@ -22,8 +23,9 @@ import {
   TableDnd,
 } from "./TableDnd";
 import { TeamPanel } from "./TeamPanel";
-import type { MeldViewModel, SeatMeta, SeatViewModel, TableDraft } from "./types";
+import type { MeldViewModel, SeatMeta, SeatViewModel, TableDraft, TeamSide } from "./types";
 import { useHandOrder } from "./useHandOrder";
+import { useTableZoom } from "./useTableZoom";
 import type { TurnController } from "./useTurnController";
 
 type TableScreenProps = {
@@ -34,6 +36,8 @@ type TableScreenProps = {
   onMenu: () => void;
   /** Another player's melds being laid down right now, shown dashed until sent. */
   draft?: TableDraft | null;
+  /** The table enlarges the melds that matter by itself (menu option). */
+  autoZoom?: boolean;
 };
 
 const toMeldModels = (melds: Meld[], staged?: ReadonlySet<string>): MeldViewModel[] =>
@@ -51,6 +55,7 @@ export function TableScreen({
   lastEvent,
   onMenu,
   draft = null,
+  autoZoom = false,
 }: TableScreenProps) {
   const seatModel = (seat: Seat): SeatViewModel => {
     const meta = seats[seat];
@@ -90,7 +95,8 @@ export function TableScreen({
   const groups = useMemo(() => detectHandGroups(hand.cards), [hand.cards]);
   const activeName = seats[view.turn.seat]?.name ?? t.table.bot;
   const selectedCard = c.hand.find((card) => c.selectedIds.has(card.id));
-  const drawnCard = c.hand.find((card) => card.id === c.drawnCardId) ?? null;
+  // From the whole hand: the card may already be in a meld that isn't confirmed yet.
+  const drawnCard = view.hand.find((card) => card.id === c.drawnCardId) ?? null;
   const top = view.discardPile.at(-1) ?? null;
   const a = c.takeAnalysis;
   const actions: StatusAction[] = [];
@@ -136,7 +142,7 @@ export function TableScreen({
         {t.status.drew} <CardChip card={drawnCard} />
       </>
     );
-  } else if (view.turn.phase === "play" && !c.taking) {
+  } else if (view.turn.phase === "play" && view.turn.drawnCardId === null && !c.taking) {
     detail = t.status.tookPile;
   }
 
@@ -152,6 +158,29 @@ export function TableScreen({
   // for both pushed the hand off the bottom of the screen when both sides were crowded.
   const cardsOn = (melds: MeldViewModel[]) => melds.reduce((n, m) => n + m.cards.length, 0);
   const usKeepsReadable = cardsOn(ourMelds) <= cardsOn(theirMelds);
+
+  const table = useRef<HTMLElement>(null);
+  const playing = c.isMyTurn && view.turn.phase === "play";
+  const zoom = useTableZoom({
+    auto: autoZoom,
+    isMyTurn: c.isMyTurn,
+    playing,
+    taking: c.taking,
+    tookPile: playing && view.turn.drawnCardId === null,
+    selectedCount: c.selectedIds.size,
+    selectionKey: [...c.selectedIds].join(),
+    selectionPlays: c.fittingMeldIds.size > 0 || c.can.layDown,
+    weHaveMelds: ourMelds.length > 0,
+    theyHaveMelds: theirMelds.length > 0,
+    roundNumber: view.roundNumber,
+    table,
+  });
+  const layoutKey = `${zoom.side}-${zoom.slimMiddle}`;
+  const zoomFor = (side: TeamSide) => ({
+    zoom: zoom.side === null ? ("none" as const) : zoom.side === side ? ("in" as const) : ("out" as const),
+    onZoom: () => zoom.toggle(side),
+    layoutKey,
+  });
 
   return (
     <TableDnd
@@ -193,12 +222,14 @@ export function TableScreen({
       onReturnMeld={(meldId) => c.takeBackMeld(meldId)}
     >
       <main
+        ref={table}
         className="mx-auto flex h-dvh max-w-[520px] flex-col justify-between overflow-hidden pt-[max(4px,env(safe-area-inset-top))] pb-[max(6px,env(safe-area-inset-bottom))] [--hand-card-w:min(66px,calc((100vw-40px)/5.9))]"
         style={{
           background:
             "radial-gradient(ellipse at 50% 45%, var(--color-felt-700) 0%, var(--color-felt-800) 45%, var(--color-felt-900) 100%)",
         }}
       >
+        <Glide root={table} layoutKey={layoutKey} />
         <h1 className="sr-only">{t.appName}</h1>
         <FlightLayer log={view.log} mySeat={view.seat} drawnCardId={view.turn.drawnCardId} hand={view.hand} />
 
@@ -209,9 +240,11 @@ export function TableScreen({
           members={them}
           melds={theirMelds}
           keepReadable={!usKeepsReadable}
+          {...zoomFor("them")}
         />
 
         <CenterStrip
+          slim={zoom.slimMiddle}
           stockCount={view.stockCount}
           discardPile={view.discardPile}
           locked={view.discardPileLocked}
@@ -254,7 +287,7 @@ export function TableScreen({
           members={us}
           melds={ourMelds}
           keepReadable={usKeepsReadable}
-          onUndo={c.can.undo ? c.undo : undefined}
+          {...zoomFor("us")}
           // Taps add selected cards, or take back a meld staged this turn.
           onMeldPress={c.can.extend || c.stagedMeldIds.size > 0 ? c.pressMeld : undefined}
           fittingMeldIds={c.can.extend ? c.fittingMeldIds : null}
@@ -277,6 +310,7 @@ export function TableScreen({
             discardDropEnabled={canDrop && view.turn.phase === "play" && !c.taking}
             discardArmed={discardArmed}
             onMenu={onMenu}
+            onUndo={c.can.undo ? c.undo : undefined}
             canSelect={c.isMyTurn}
           />
           <HandView
