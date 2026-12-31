@@ -5,6 +5,7 @@ const drewFromStock: ZoomSituation = {
   playing: true,
   taking: false,
   tookPile: false,
+  laidDown: false,
   selectedCount: 0,
   selectionPlays: false,
   theyHaveMelds: true,
@@ -32,8 +33,12 @@ describe("autoZoomSide", () => {
     expect(side({ selectedCount: 1, playing: false, taking: true })).toBe("keep");
   });
 
-  it("leaves the table alone after a plain draw and with cards that make nothing yet", () => {
-    expect(side({})).toBe("keep");
+  it("puts the table back when the selection is dropped, unless something was laid down", () => {
+    expect(side({})).toBeNull();
+    expect(side({ laidDown: true })).toBe("us");
+  });
+
+  it("leaves the table alone with cards that make nothing yet", () => {
     expect(side({ selectedCount: 2 })).toBe("keep");
   });
 
