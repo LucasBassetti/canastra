@@ -77,21 +77,40 @@ test("with the automatic zoom off, picking cards moves nothing", async ({ browse
 test("the automatic zoom follows the turn until a magnifier is touched", async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 402, height: 812 } });
   await openTable(page, "?cheia&jogar&zoom");
-  // After drawing, the middle is already a thin strip and no side is enlarged.
-  await expect(page.locator(".slim-strip")).toBeVisible();
+  // After drawing nothing is enlarged yet, so the middle keeps its size.
+  const strip = page.locator(".slim-strip");
+  await page.waitForTimeout(700);
+  await expect(strip).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Diminuir/ })).toHaveCount(0);
 
   // A card that fits none of our melds: theirs.
   await pick(page, /^Ás de espadas/);
   await expect(page.getByRole("button", { name: "Diminuir os jogos deles" })).toBeVisible();
+  await expect(strip).toBeVisible();
+  // Letting go of it puts the table back.
   await pick(page, /^Ás de espadas/);
+  await expect(page.getByRole("button", { name: /^Diminuir/ })).toHaveCount(0);
+  await expect(strip).toHaveCount(0);
   // A meld from the hand: ours.
   await page.getByRole("button", { name: /Selecionar jogo de 25/ }).click();
   const shrinkOurs = page.getByRole("button", { name: "Diminuir os nossos jogos" });
   await expect(shrinkOurs).toBeVisible();
 
+  // The same when the whole meld is let go, card by card; laying it down keeps ours enlarged.
+  const picked = page.getByRole("region", { name: "Sua mão" }).locator("button[aria-pressed='true']");
+  for (let left = await picked.count(); left > 0; left--) {
+    await picked.first().click({ position: { x: 10, y: 20 } });
+    await expect(picked).toHaveCount(left - 1);
+  }
+  await expect(page.getByRole("button", { name: /^Diminuir/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /Selecionar jogo de 25/ }).click();
+  await page.getByRole("button", { name: /novo jogo/i }).click();
+  await page.waitForTimeout(700);
+  await expect(shrinkOurs).toBeVisible();
+
   // Touching a magnifier stops the automatic zoom for the rest of the turn.
   await shrinkOurs.click();
+  await expect(strip).toHaveCount(0);
   await page.getByRole("button", { name: /Selecionar jogo de 30/ }).click();
   await page.waitForTimeout(700);
   await expect(page.getByRole("button", { name: /^Diminuir/ })).toHaveCount(0);

@@ -167,15 +167,15 @@ export function TableScreen({
     playing,
     taking: c.taking,
     tookPile: playing && view.turn.drawnCardId === null,
+    laidDown: c.can.undo,
     selectedCount: c.selectedIds.size,
     selectionKey: [...c.selectedIds].join(),
     selectionPlays: c.fittingMeldIds.size > 0 || c.can.layDown,
     weHaveMelds: ourMelds.length > 0,
     theyHaveMelds: theirMelds.length > 0,
     roundNumber: view.roundNumber,
-    table,
   });
-  const layoutKey = `${zoom.side}-${zoom.slimMiddle}`;
+  const layoutKey = `${zoom.side}`;
   const zoomFor = (side: TeamSide) => ({
     zoom: zoom.side === null ? ("none" as const) : zoom.side === side ? ("in" as const) : ("out" as const),
     onZoom: () => zoom.toggle(side),
@@ -244,7 +244,7 @@ export function TableScreen({
         />
 
         <CenterStrip
-          slim={zoom.slimMiddle}
+          slim={zoom.side !== null}
           stockCount={view.stockCount}
           discardPile={view.discardPile}
           locked={view.discardPileLocked}
