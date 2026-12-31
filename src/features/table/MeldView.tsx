@@ -98,6 +98,8 @@ export function MeldView({
           drag.setNodeRef(el);
         }}
         type="button"
+        data-glide={`meld-${meld.id}`}
+        data-glide-as="scale"
         {...(canDragBack ? { ...drag.attributes, ...drag.listeners } : {})}
         style={canDragBack ? { touchAction: "none" } : undefined}
         onClick={onPress}
@@ -121,6 +123,8 @@ export function MeldView({
     <div
       ref={drop.setNodeRef}
       role="img"
+      data-glide={`meld-${meld.id}`}
+      data-glide-as="scale"
       aria-label={label}
       // Someone else's meld still being laid down: dashed, like our own staged melds.
       className={`relative rounded-[6px] outline-offset-2 transition-[scale,opacity] duration-150 ${

@@ -23,6 +23,8 @@ type HandGroupsBarProps = {
   /** Set once the held card has rested on the target long enough to count. */
   discardArmed?: MutableRefObject<boolean>;
   onMenu: () => void;
+  /** Takes back the last play staged this turn (shown only when there's one). */
+  onUndo?: () => void;
   canSelect: boolean;
 };
 
@@ -39,6 +41,7 @@ export function HandGroupsBar({
   discardDropEnabled = false,
   discardArmed,
   onMenu,
+  onUndo,
   canSelect,
 }: HandGroupsBarProps) {
   const total = laidPoints ?? groups.reduce((sum, g) => sum + g.points, 0);
@@ -94,6 +97,30 @@ export function HandGroupsBar({
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
       </button>
+      {onUndo && (
+        // Brings cards back to the hand. On the menu's side, away from the trash button.
+        <button
+          type="button"
+          onClick={onUndo}
+          aria-label={t.actions.undo}
+          title={t.actions.undo}
+          className="discard-appear grid size-10 shrink-0 place-items-center rounded-full bg-felt-950/60 text-white shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.45)] transition-[scale] duration-150 active:scale-[0.96]"
+        >
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          </svg>
+        </button>
+      )}
       {/* overflow-hidden keeps the pill inside its column; the group list scrolls on its own. */}
       <div className="flex h-10 min-w-0 flex-1 items-center overflow-hidden rounded-full bg-felt-950/60 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
         <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto pr-1.5 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

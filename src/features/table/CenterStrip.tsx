@@ -18,6 +18,8 @@ export type StatusAction = {
 };
 
 type CenterStripProps = {
+  /** A thin strip instead of the full middle: small cards, one line of status, the same taps. */
+  slim?: boolean;
   stockCount: number;
   discardPile: Card[];
   locked: boolean;
@@ -60,6 +62,23 @@ export function CenterStrip(props: CenterStripProps) {
   // A big call to action (Pegar lixo, Bater) gets its own full-width row under the strip:
   // the status panel is too narrow for it on small phones.
   const wideActions = props.actions.some((a) => a.primary);
+  if (props.slim) {
+    return (
+      <SlimStrip
+        {...props}
+        top={top}
+        pileCount={discardPile.length}
+        pileRef={pileDrop.setNodeRef}
+        pileRing={
+          props.pileFits
+            ? `${FIT_RING} pile-cue`
+            : pile.enabled || pileDrop.fits
+              ? `${TARGET_RING} ${pileDrop.isOver ? "scale-[1.06]" : ""}`
+              : ""
+        }
+      />
+    );
+  }
   return (
     <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-2 px-3 py-1.5">
       <button
@@ -202,6 +221,137 @@ export function CenterStrip(props: CenterStripProps) {
       {wideActions && (
         <div className="col-span-3">
           <ActionRow actions={props.actions} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The middle of the table while a side is enlarged: the stock and the pile stay on screen and work
+ * the same, in a third of the height.
+ */
+function SlimStrip({
+  stockCount,
+  stock,
+  pile,
+  pileFits,
+  locked,
+  taking,
+  isMyTurn,
+  waitingFor,
+  detail,
+  error,
+  errorCount,
+  statusKey,
+  actions,
+  top,
+  pileCount,
+  pileRef,
+  pileRing,
+}: CenterStripProps & {
+  top: Card | null;
+  pileCount: number;
+  pileRef: (el: HTMLElement | null) => void;
+  pileRing: string;
+}) {
+  const cardButton = "grid min-h-[59px] w-[60px] place-items-center disabled:cursor-default";
+  const badge =
+    "absolute -bottom-1.5 grid h-[24px] min-w-[26px] place-items-center rounded-full border-2 border-felt-950 bg-white px-1 text-[14px] font-extrabold text-ink-black tabular-nums";
+  return (
+    <div className="slim-strip grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1.5 px-2.5 py-0.5">
+      <button
+        type="button"
+        onClick={stock.onPress}
+        disabled={!stock.enabled}
+        aria-label={stock.label}
+        className={cardButton}
+      >
+        <span
+          data-fly="stock"
+          className={`relative ${stock.enabled ? `${TARGET_RING} ${pileFits ? "" : "draw-cue"}` : ""}`}
+        >
+          {stockCount === 0 ? (
+            <span
+              className={`grid h-[53px] w-[38px] place-items-center rounded-[6px] border-2 border-dashed ${
+                stock.enabled ? "border-turn bg-turn/15 text-turn" : "border-white/40"
+              }`}
+            >
+              {stock.enabled && <EndRoundIcon />}
+            </span>
+          ) : (
+            <>
+              <PlayingCard card={null} size="mini" />
+              <span className={`${badge} -right-3`}>{stockCount}</span>
+            </>
+          )}
+        </span>
+      </button>
+      <section
+        aria-live="polite"
+        className="flex min-h-[53px] min-w-0 flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 rounded-2xl bg-felt-950/55 px-2.5 py-1 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+      >
+        {error ? (
+          <p
+            key={`${error}-${errorCount ?? 0}`}
+            role="alert"
+            className="shake line-clamp-2 text-[15px] leading-snug font-semibold text-[#ffb4b4]"
+          >
+            {error}
+          </p>
+        ) : (
+          <>
+            {isMyTurn ? (
+              <span className="rounded-full bg-turn px-3 py-0.5 text-[17px] font-extrabold text-ink-black">
+                {t.table.yourTurn}
+              </span>
+            ) : (
+              <p className="max-w-full truncate text-[16px] leading-tight font-extrabold">
+                {t.table.turnOf} {waitingFor}
+              </p>
+            )}
+            {detail && (
+              <div
+                key={statusKey}
+                className="status-swap line-clamp-2 text-[15px] leading-tight text-white/90"
+              >
+                {detail}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      <button
+        ref={pileRef}
+        type="button"
+        onClick={pile.onPress}
+        disabled={!pile.enabled}
+        aria-label={pile.label}
+        className={cardButton}
+      >
+        <span data-fly="pile" className={`relative ${pileRing}`}>
+          {top === null ? (
+            <span className="block h-[53px] w-[38px] rounded-[6px] border-2 border-dashed border-white/40" />
+          ) : (
+            <span data-pile-top className="block">
+              <PlayingCard card={top} size="mini" />
+            </span>
+          )}
+          <span className={`${badge} -right-3`}>
+            {locked && !taking ? (
+              <>
+                <LockIcon />
+                <span className="sr-only">{t.table.discardPileLocked}</span>
+              </>
+            ) : (
+              pileCount
+            )}
+          </span>
+        </span>
+      </button>
+      {actions.length > 0 && (
+        <div className="col-span-3">
+          <ActionRow actions={actions} />
         </div>
       )}
     </div>
