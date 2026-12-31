@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createTable } from "./createTable";
 
 // Creates players, rooms and games: local backend only, never against the deployed site.
 test.skip(!!process.env.BASE_URL, "creates data; local backend only");
@@ -26,7 +27,7 @@ for (const vp of [
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.screenshot({ path: shot(`${vp.name}-1-home`) });
 
-    await page.getByRole("button", { name: "Criar mesa" }).click();
+    await createTable(page);
     await expect(page).toHaveURL(/\/sala\/[A-Z]{4}$/);
     await expect(page.getByRole("button", { name: "Completar com robôs" })).toBeVisible();
     await page.screenshot({ path: shot(`${vp.name}-2-room`) });

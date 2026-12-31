@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { createTable } from "./createTable";
 
 // Needs the dev-only crowdTable tool, so it never runs against a deployed site.
 test.skip(!!process.env.BASE_URL, "dev deployment only");
@@ -13,7 +14,7 @@ test("the partner sees melds while they are being laid down", async ({ browser }
   await host.goto("/");
   await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
-  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await createTable(host);
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
   const roomUrl = host.url();
 

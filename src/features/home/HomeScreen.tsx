@@ -74,14 +74,14 @@ export function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const create = async () => {
+  const create = async (isPrivate: boolean) => {
     setBusy(true);
     try {
       // Make sure the server knows this device first: right after the app opens, the automatic
       // re-registration (useEnsurePlayer) may not have finished yet. Upserting is idempotent.
       const saved = getSavedName();
       if (saved) await upsertPlayer({ token: getToken(), name: saved });
-      const roomCode = await createRoom({ token: getToken() });
+      const roomCode = await createRoom({ token: getToken(), private: isPrivate });
       navigate(`/sala/${roomCode}`);
     } catch (err) {
       setError(errorMessage(err));
@@ -118,7 +118,7 @@ export function HomeScreen() {
       code={code}
       setCode={setCode}
       onJoin={join}
-      onCreate={() => void create()}
+      onCreate={(isPrivate) => void create(isPrivate)}
       onOpenTables={() => navigate("/mesas")}
       onChangeName={() => setEditingName(true)}
       onPasteLink={() =>

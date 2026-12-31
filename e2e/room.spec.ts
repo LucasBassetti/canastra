@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createTable } from "./createTable";
 
 // Creates players, rooms and games: local backend only, never against the deployed site.
 test.skip(!!process.env.BASE_URL, "creates data; local backend only");
@@ -15,7 +16,7 @@ test("a guest chooses to play against the host", async ({ browser }) => {
   await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
   await host.screenshot({ path: ".context/screenshots/home-390.png" });
-  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await createTable(host);
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
   await host.getByRole("button", { name: "Completar com robôs" }).click();
   await expect(host.getByText("4 de 4 lugares ocupados")).toBeVisible();
@@ -47,7 +48,7 @@ test("the lobby never scrolls sideways", async ({ browser }) => {
     await page.goto("/");
     await page.getByLabel("Como você se chama?").fill("Teste Ana");
     await page.getByRole("button", { name: "Continuar" }).click();
-    await page.getByRole("button", { name: "Criar mesa" }).click();
+    await createTable(page);
     await expect(page.getByRole("button", { name: "Completar com robôs" })).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -64,7 +65,7 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await host.goto("/");
   await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
-  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await createTable(host);
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
   const url = host.url();
   await host.getByRole("button", { name: "Completar com robôs" }).click();
@@ -131,7 +132,7 @@ test("a device with a saved name the server doesn't know registers itself again"
   });
   const page = await ctx.newPage();
   await page.goto("/");
-  await page.getByRole("button", { name: "Criar mesa" }).click();
+  await createTable(page);
   await expect(page).toHaveURL(/\/sala\/[A-Z]{4}$/);
   await expect(page.getByText("Você")).toBeVisible();
   await ctx.close();
@@ -143,7 +144,7 @@ test("people change seats, and the host arranges and removes them", async ({ bro
   await host.goto("/");
   await host.getByLabel("Como você se chama?").fill("Teste Ana");
   await host.getByRole("button", { name: "Continuar" }).click();
-  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await createTable(host);
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
 
   const guestCtx = await browser.newContext(phone);
@@ -190,12 +191,9 @@ test("someone asks to sit at a public table from the list; the host lets them in
   await host.goto("/");
   await host.getByLabel("Como você se chama?").fill(ana);
   await host.getByRole("button", { name: "Continuar" }).click();
-  await host.getByRole("button", { name: "Criar mesa" }).click();
+  await createTable(host);
   await expect(host).toHaveURL(/\/sala\/[A-Z]{4}$/);
-  await expect(host.getByRole("switch", { name: /Aparecer em Mesas abertas/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await expect(host.getByRole("switch", { name: /Mesa aberta/ })).toHaveAttribute("aria-checked", "true");
   await host.screenshot({ path: ".context/screenshots/tables-lobby-switch-390.png" });
   await host.getByRole("button", { name: "Completar com robôs" }).click();
   await host.getByRole("button", { name: "Começar partida" }).click();
@@ -234,19 +232,25 @@ test("someone asks to sit at a public table from the list; the host lets them in
   await guestCtx.close();
 });
 
-test("a private table doesn't show in the list", async ({ browser }) => {
+test("a closed table shows in the list only after the host opens it", async ({ browser }) => {
   const hostCtx = await browser.newContext(phone);
   const host = await hostCtx.newPage();
   await host.goto("/");
   const priv = `Teste P${Date.now().toString(36).slice(-5)}`;
   await host.getByLabel("Como você se chama?").fill(priv);
   await host.getByRole("button", { name: "Continuar" }).click();
+  // Asked before the table exists; closing the question creates nothing.
   await host.getByRole("button", { name: "Criar mesa" }).click();
-  await host.getByRole("switch", { name: /Aparecer em Mesas abertas/ }).click();
-  await expect(host.getByRole("switch", { name: /Aparecer em Mesas abertas/ })).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
+  await expect(host.getByRole("dialog")).toBeVisible();
+  await host.screenshot({ path: ".context/screenshots/create-sheet-390.png", animations: "disabled" });
+  await host.getByRole("button", { name: "Fechar" }).click();
+  await expect(host.getByRole("dialog")).toBeHidden();
+  await expect(host).toHaveURL(/\/$/);
+  await createTable(host, "fechada");
+  const open = host.getByRole("switch", { name: /Mesa aberta/ });
+  await expect(open).toHaveAttribute("aria-checked", "false");
+  await expect(open).toContainText("Ao ligar, avisa o pessoal");
+  await host.screenshot({ path: ".context/screenshots/lobby-closed-390.png" });
 
   const guest = await (await browser.newContext(phone)).newPage();
   await guest.goto("/");
@@ -255,6 +259,11 @@ test("a private table doesn't show in the list", async ({ browser }) => {
   await guest.getByRole("button", { name: "Ver mesas abertas" }).click();
   await expect(guest.getByRole("heading", { name: "Mesas abertas" })).toBeVisible();
   await expect(guest.getByText(`Mesa de ${priv}`)).toBeHidden();
+  // Opening it puts it in the list.
+  await open.click();
+  await expect(open).toContainText("Aparece em Mesas abertas");
+  await guest.reload(); // the list loads when the screen opens
+  await expect(guest.getByText(`Mesa de ${priv}`)).toBeVisible();
   await hostCtx.close();
 });
 

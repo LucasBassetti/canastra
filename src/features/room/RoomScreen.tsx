@@ -360,8 +360,14 @@ function Lobby({ room }: { room: RoomInfo }) {
       {room.isHost && (
         // Settings describe the on state: on = the table shows in the open tables list.
         <SwitchRow
-          label={t.tables.listed}
-          hint={t.tables.listedHint}
+          label={t.tables.openTable}
+          hint={
+            !room.isPrivate
+              ? t.tables.listedOn
+              : room.announced
+                ? t.tables.listedOff
+                : t.tables.listedOffAnnounces
+          }
           checked={!room.isPrivate}
           onChange={(listed) => run(setPrivate({ token, code, private: !listed }))}
         />
