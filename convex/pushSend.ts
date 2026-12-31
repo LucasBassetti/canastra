@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
 
-/** Tells subscribed devices that a table was created (scheduled a little after creation). */
+/** Tells subscribed devices that a table was created (or opened to everyone). */
 export const sendTableNotice = internalAction({
   args: { roomId: v.id("rooms") },
   handler: async (ctx, { roomId }) => {

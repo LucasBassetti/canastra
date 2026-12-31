@@ -7,11 +7,13 @@ type DialogProps = {
   labelledBy: string;
   /** Label of an ✕ button in the top-right corner that closes the dialog (needs `onClose`). */
   closeLabel?: string;
+  /** Slides up from the bottom edge instead of sitting in the middle: for a quick choice. */
+  sheet?: boolean;
   children: ReactNode;
 };
 
 /** Native <dialog>: focus trap, Escape and inert background come from the platform. */
-export function Dialog({ open, onClose, labelledBy, closeLabel, children }: DialogProps) {
+export function Dialog({ open, onClose, labelledBy, closeLabel, sheet = false, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -39,7 +41,11 @@ export function Dialog({ open, onClose, labelledBy, closeLabel, children }: Dial
         onClose?.();
       }}
       onClick={closeOnBackdrop}
-      className="m-auto w-[min(92vw,440px)] overscroll-contain rounded-3xl border-0 bg-felt-900 p-5 text-white shadow-2xl backdrop:bg-black/60"
+      className={`overscroll-contain border-0 bg-felt-900 text-white shadow-2xl backdrop:bg-black/60 ${
+        sheet
+          ? "sheet-enter mx-auto mt-auto mb-0 w-full max-w-[520px] rounded-t-[28px] px-5 pt-5 pb-[max(28px,env(safe-area-inset-bottom))]"
+          : "m-auto w-[min(92vw,440px)] rounded-3xl p-5"
+      }`}
     >
       {closeLabel && onClose && (
         <button
@@ -47,7 +53,7 @@ export function Dialog({ open, onClose, labelledBy, closeLabel, children }: Dial
           onClick={onClose}
           aria-label={closeLabel}
           title={closeLabel}
-          className="absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-white/10 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] transition-[scale] duration-150 active:scale-[0.96]"
+          className={`absolute ${sheet ? "top-4 right-5" : "top-3 right-3"} grid size-11 place-items-center rounded-full bg-white/10 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] transition-[scale] duration-150 active:scale-[0.96]`}
         >
           <svg
             aria-hidden="true"

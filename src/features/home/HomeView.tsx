@@ -5,6 +5,7 @@ import { isStandalone } from "../../lib/installPrompt";
 import { useTableNotices } from "../../lib/push";
 import { parseRoomCode } from "../../lib/roomCode";
 import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
 import { Screen } from "../../ui/Screen";
 
 export type HomeProps = {
@@ -12,7 +13,7 @@ export type HomeProps = {
   code: string;
   setCode: (code: string) => void;
   onJoin: (e: FormEvent) => void;
-  onCreate: () => void;
+  onCreate: (isPrivate: boolean) => void;
   onOpenTables: () => void;
   onChangeName: () => void;
   onPasteLink: () => void;
@@ -145,8 +146,94 @@ function InstallLink() {
   );
 }
 
+/** Open or closed is asked before the table exists, so nobody is notified by mistake. */
+function CreateTableSheet({
+  open,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPick: (isPrivate: boolean) => void;
+}) {
+  return (
+    <Dialog sheet open={open} onClose={onClose} labelledBy="create-title" closeLabel={t.home.closeCreate}>
+      <h2 id="create-title" className="text-[24px] leading-tight font-extrabold">
+        {t.home.createRoom}
+      </h2>
+      <div className="mt-6 flex flex-col gap-2.5">
+        <TableChoice
+          title={t.tables.openTable}
+          hint={t.tables.openTableHint}
+          onPick={() => onPick(false)}
+          icon={
+            <>
+              <circle cx="9" cy="8" r="3.2" />
+              <circle cx="16.5" cy="9" r="2.6" />
+              <path d="M3 20a6 6 0 0 1 12 0M14.6 14.9A5 5 0 0 1 21.5 19" />
+            </>
+          }
+        />
+        <TableChoice
+          title={t.tables.closedTable}
+          hint={t.tables.closedTableHint}
+          onPick={() => onPick(true)}
+          icon={
+            <>
+              <rect x="5" y="11" width="14" height="9.5" rx="2.5" />
+              <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+            </>
+          }
+        />
+      </div>
+    </Dialog>
+  );
+}
+
+function TableChoice({
+  title,
+  hint,
+  icon,
+  onPick,
+}: {
+  title: string;
+  hint: string;
+  icon: ReactNode;
+  onPick: () => void;
+}) {
+  const stroke = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  } as const;
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className="flex min-h-[84px] w-full items-center gap-3.5 rounded-[20px] bg-white/8 py-3 pr-3.5 pl-4 text-left transition-[scale,background-color] duration-150 active:scale-[0.96] active:bg-white/12"
+    >
+      <span className="grid size-[48px] shrink-0 place-items-center rounded-full bg-white/8">
+        <svg aria-hidden="true" width="25" height="25" {...stroke}>
+          {icon}
+        </svg>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[20px] leading-tight font-bold">{title}</span>
+        <span className="text-[16px] leading-snug text-white/80">{hint}</span>
+      </span>
+      <svg aria-hidden="true" width="22" height="22" className="shrink-0 text-white/50" {...stroke}>
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </button>
+  );
+}
+
 /** Home: a welcome line and the room code field big first, then "ou" and the other two ways in. */
 export function HomeView(p: HomeProps) {
+  const [creating, setCreating] = useState(false);
   return (
     <Screen dense>
       <header className="flex flex-col items-center gap-1.5 text-center">
@@ -176,7 +263,7 @@ export function HomeView(p: HomeProps) {
         <span className="h-px flex-1 bg-white/20" />
       </div>
       <div className="flex flex-col gap-3">
-        <Button variant="secondary" onClick={p.onCreate} disabled={p.busy}>
+        <Button variant="secondary" onClick={() => setCreating(true)} disabled={p.busy}>
           {t.home.createRoom}
         </Button>
         <Button variant="secondary" onClick={p.onOpenTables}>
@@ -187,6 +274,14 @@ export function HomeView(p: HomeProps) {
         <TableNotices />
         <InstallLink />
       </div>
+      <CreateTableSheet
+        open={creating}
+        onClose={() => setCreating(false)}
+        onPick={(isPrivate) => {
+          setCreating(false);
+          p.onCreate(isPrivate);
+        }}
+      />
     </Screen>
   );
 }

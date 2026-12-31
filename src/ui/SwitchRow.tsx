@@ -13,11 +13,11 @@ export function SwitchRow({ label, hint, checked, onChange }: SwitchRowProps) {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl bg-felt-950/45 px-4 py-2 text-left shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+      className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl bg-felt-950/45 px-4 py-2 text-left shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
     >
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="text-[17px] font-bold">{label}</span>
-        <span className="text-[14px] text-white/70">{hint}</span>
+        <span className="text-[18px] font-bold">{label}</span>
+        <span className="text-[16px] text-white/75">{hint}</span>
       </span>
       <span
         aria-hidden="true"

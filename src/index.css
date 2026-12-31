@@ -299,6 +299,19 @@
 }
 
 /* A team score that just changed bumps once. */
+/* A sheet comes up from the bottom edge when it opens. */
+@keyframes sheet-enter {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-enter[open] {
+    animation: sheet-enter 260ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
 @keyframes score-bump {
   0% {
     scale: 1;

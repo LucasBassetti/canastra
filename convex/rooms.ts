@@ -17,7 +17,10 @@ import {
   touchPresence,
 } from "./lib";
 
-/** Delay before telling subscribed devices about a new table. */
+/**
+ * Delay before telling subscribed devices about a new table, for app versions that create it
+ * without asking whether it's open: the host gets a moment to close it.
+ */
 const TABLE_NOTICE_DELAY_MS = 20_000;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: easy to read aloud
 const CODE_LENGTH = 4;
@@ -41,8 +44,8 @@ function requireLobby(room: Doc<"rooms">) {
 }
 
 export const create = mutation({
-  args: { token: v.string() },
-  handler: async (ctx, { token }) => {
+  args: { token: v.string(), private: v.optional(v.boolean()) },
+  handler: async (ctx, { token, private: isPrivate }) => {
     const player = await requirePlayer(ctx, token);
     let code = randomCode();
     for (let tries = 0; tries < 20; tries++) {
@@ -63,9 +66,12 @@ export const create = mutation({
         { kind: "empty" },
       ],
       status: "lobby",
+      ...(isPrivate ? { private: true } : {}),
     });
-    // A little later, so a host who makes it private right away never announces it.
-    await ctx.scheduler.runAfter(TABLE_NOTICE_DELAY_MS, internal.pushSend.sendTableNotice, { roomId });
+    if (!isPrivate) {
+      const delay = isPrivate === undefined ? TABLE_NOTICE_DELAY_MS : 0;
+      await ctx.scheduler.runAfter(delay, internal.pushSend.sendTableNotice, { roomId });
+    }
     return code;
   },
 });
@@ -353,6 +359,7 @@ export const get = query({
       gameId: room.gameId ?? null,
       isHost: room.hostPlayerId === player._id,
       isPrivate: room.private === true,
+      announced: room.announced === true,
       mySeat: seatOfPlayer(room, player._id),
       seats,
     };
@@ -370,7 +377,10 @@ export const REQUEST_TTL_MS = 10 * 60 * 1000;
 
 const openSeats = (room: Doc<"rooms">) => room.seats.filter((s) => s.kind !== "human").length;
 
-/** Host only, lobby or game: public tables show in the open tables list (the default). */
+/**
+ * Host only, lobby or game: public tables show in the open tables list (the default). Opening a
+ * private table before the game starts announces it, once per table.
+ */
 export const setPrivate = mutation({
   args: { token: v.string(), code: v.string(), private: v.boolean() },
   handler: async (ctx, { token, code, private: isPrivate }) => {
@@ -378,6 +388,8 @@ export const setPrivate = mutation({
     const room = await roomByCode(ctx, code);
     requireHost(room, player);
     await ctx.db.patch(room._id, { private: isPrivate });
+    if (room.private && !isPrivate && !room.announced && room.status === "lobby")
+      await ctx.scheduler.runAfter(0, internal.pushSend.sendTableNotice, { roomId: room._id });
   },
 });
 

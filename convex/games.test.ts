@@ -532,6 +532,66 @@ describe("new table notices", () => {
   });
 });
 
+describe("when a table is announced", () => {
+  /** Notices queued so far, with how long after now each one goes out. */
+  const queued = (t: ReturnType<typeof convexTest>) =>
+    t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("sendTableNotice"))
+        .map((job) => job.scheduledTime - Date.now()),
+    );
+  const setup = async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.players.upsert, { token: TOKEN, name: "Nete" });
+    await t.mutation(api.players.upsert, { token: TOKEN_2, name: "Beto" });
+    await t.mutation(api.push.subscribe, {
+      token: TOKEN_2,
+      endpoint: "https://push.example/2",
+      p256dh: "k",
+      auth: "a",
+    });
+    return t;
+  };
+
+  it("goes out right away for an open table, later when the app didn't ask", async () => {
+    const t = await setup();
+    await t.mutation(api.rooms.create, { token: TOKEN, private: false });
+    expect(await queued(t)).toEqual([0]);
+    await t.mutation(api.rooms.create, { token: TOKEN });
+    expect(await queued(t)).toEqual([0, 20_000]);
+  });
+
+  it("waits for a closed table to be opened, and happens once per table", async () => {
+    const t = await setup();
+    const code = await t.mutation(api.rooms.create, { token: TOKEN, private: true });
+    const roomId = (await t.run((ctx) => ctx.db.query("rooms").first()))!._id;
+    const view = async () => (await t.query(api.rooms.get, { token: TOKEN, code }))!;
+    expect(await queued(t)).toEqual([]);
+    expect(await view()).toMatchObject({ isPrivate: true, announced: false });
+
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: false });
+    expect(await queued(t)).toEqual([0]);
+    expect(await t.mutation(internal.push.prepareTableNotice, { roomId })).not.toBeNull();
+    expect(await view()).toMatchObject({ isPrivate: false, announced: true });
+
+    // Closing and opening again says nothing, even once the device could be told again.
+    vi.advanceTimersByTime(31 * 60_000);
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: true });
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: false });
+    expect(await queued(t)).toHaveLength(1);
+    expect(await t.mutation(internal.push.prepareTableNotice, { roomId })).toBeNull();
+  });
+
+  it("doesn't happen when the table is opened with the game already going", async () => {
+    const t = await setup();
+    const code = await t.mutation(api.rooms.create, { token: TOKEN, private: true });
+    await t.mutation(api.rooms.fillWithBots, { token: TOKEN, code });
+    await t.mutation(api.rooms.start, { token: TOKEN, code });
+    await t.mutation(api.rooms.setPrivate, { token: TOKEN, code, private: false });
+    expect(await queued(t)).toEqual([]);
+  });
+});
+
 describe("storage", () => {
   it("keeps the game document compact, the known hands on it and the events in one row per save", async () => {
     const { t, gameId } = await setupRoomWithBots();

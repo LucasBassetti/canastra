@@ -49,13 +49,14 @@ export const unsubscribe = mutation({
 /**
  * Who to tell that a table was created, and what: everyone subscribed except the host, people
  * busy in a game, and devices told in the last NOTICE_EVERY_MS. Null when the table went
- * private, ended, or nobody is left. Stamps the devices it returns.
+ * private, ended, was already announced, or nobody is left. Stamps the table and the devices
+ * it returns.
  */
 export const prepareTableNotice = internalMutation({
   args: { roomId: v.id("rooms") },
   handler: async (ctx, { roomId }) => {
     const room = await ctx.db.get(roomId);
-    if (!room || room.private || room.status === "finished") return null;
+    if (!room || room.private || room.announced || room.status === "finished") return null;
     const host = room.seats.find((s) => s.kind === "human" && s.playerId === room.hostPlayerId);
     const hostName =
       host?.kind === "human" ? (host.name ?? (await ctx.db.get(room.hostPlayerId))?.name) : null;
@@ -80,6 +81,7 @@ export const prepareTableNotice = internalMutation({
       targets.push({ id: sub._id, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth });
     }
     if (targets.length === 0) return null;
+    await ctx.db.patch(roomId, { announced: true });
     return {
       title: `${hostName ?? "Alguém"} acabou de criar uma mesa`,
       body: "Toque pra entrar",
