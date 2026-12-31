@@ -4,6 +4,8 @@ import type { TeamSide } from "./types";
 
 /** Wait after a tap before zooming, so picking several cards in a row doesn't move the table. */
 const SELECTION_DELAY_MS = 300;
+/** With a single card the player may still be choosing: leave time for the next move. */
+const ONE_CARD_DELAY_MS = 3000;
 
 type TableZoomOptions = ZoomSituation & {
   /** The menu option. Off: only the magnifiers zoom. */
@@ -63,7 +65,8 @@ export function useTableZoom(o: TableZoomOptions) {
     };
     // Letting go of a card waits too: swapping it for another one shouldn't bounce the table.
     const tapped = o.selectedCount > 0 || (target === null && o.playing);
-    let timer = setTimeout(apply, tapped ? SELECTION_DELAY_MS : 0);
+    const delay = o.selectedCount === 1 ? ONE_CARD_DELAY_MS : tapped ? SELECTION_DELAY_MS : 0;
+    let timer = setTimeout(apply, delay);
     return () => clearTimeout(timer);
   }, [target, o.selectionKey]);
 
