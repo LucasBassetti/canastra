@@ -105,12 +105,39 @@ function chooseDraw(view: PlayerView): Action {
   if (!opened && !hurry && view.discardPile.length < MIN_PILE_TO_OPEN) return { type: "drawFromStock" };
   const plays = planTake(view, top);
   if (!plays) return { type: "drawFromStock" };
+  if (setsBackFirstCanasta(view, plays)) return { type: "drawFromStock" };
   // A small pile whose top only grows a finished clean canasta isn't worth it: the canasta
   // gains a card and the hand a few more to get rid of. Draw instead, unless time is short.
   if (!hurry && view.discardPile.length < SMALL_PILE && onlyGrowsCanasta(view, plays)) {
     return { type: "drawFromStock" };
   }
   return { type: "takeDiscardPile", plays };
+}
+
+/**
+ * The longest clean meld within reach, up to a canasta: a clean meld on the table plus what the
+ * hand adds to it, or a run still in hand.
+ */
+function longestClean(melds: readonly Meld[], hand: readonly Card[]): number {
+  const onTable = melds.filter((m) => !isDirty(m)).map((m) => cleanReach(m, hand));
+  const inHand = findCleanRuns(hand).map((run) => run.length);
+  return Math.min(CANASTA_SIZE, Math.max(0, ...onTable, ...inHand));
+}
+
+const cleanReach = (meld: Meld, hand: readonly Card[]) =>
+  isDirty(meld) ? 0 : meld.slots.length + naturalExtensions(meld, hand).length;
+
+/**
+ * The round scores −250 without a clean canasta, so the first one comes before any pile: true
+ * when the team can complete it this turn by drawing, and taking the pile would use up the cards
+ * it needs (5-6-7♥ laid with the pile's 6♥ instead of completing A-4♥).
+ */
+function setsBackFirstCanasta(view: PlayerView, plays: Play[]): boolean {
+  const ctx = context(view);
+  if (!ctx.opened || hasCleanCanasta(ctx.melds)) return false;
+  if (longestClean(ctx.melds, view.hand) < CANASTA_SIZE) return false;
+  const after = resolveTakeDiscardPile(ctx, view.discardPile, plays);
+  return after.ok && longestClean(after.value.melds, after.value.hand) < CANASTA_SIZE;
 }
 
 /** Hand cards a pile take must leave so the turn can still end with a discard and a card kept. */
@@ -157,10 +184,20 @@ export function planTake(view: PlayerView, top: Card): Play[] | null {
   }
 
   candidates.push(...ontoCanasta);
+  // Without a clean canasta, the take that leaves the team closest to one; otherwise the first.
+  const teamHasClean = hasCleanCanasta(ctx.melds);
+  let best: Play[] | null = null;
+  let bestLength = -1;
   for (const plays of candidates) {
-    if (resolveTakeDiscardPile(ctx, view.discardPile, plays).ok) return plays;
+    const after = resolveTakeDiscardPile(ctx, view.discardPile, plays);
+    if (!after.ok) continue;
+    if (teamHasClean) return plays;
+    const length = longestClean(after.value.melds, after.value.hand);
+    if (length <= bestLength) continue;
+    best = plays;
+    bestLength = length;
   }
-  return null;
+  return best;
 }
 
 /** Whether a take only grows a finished clean canasta with the pile's top card. */
@@ -234,8 +271,12 @@ function chooseCommit(view: PlayerView): Action {
   };
 
   if (ctx.opened) {
-    // 1. Extend our melds with natural cards.
-    for (const meld of ctx.melds) {
+    // 1. Extend our melds with natural cards. Without a clean canasta, the meld closest to one
+    //    goes first, so it gets the cards that fit two melds.
+    const melds = teamHasClean
+      ? ctx.melds
+      : [...ctx.melds].sort((a, b) => cleanReach(b, view.hand) - cleanReach(a, view.hand));
+    for (const meld of melds) {
       let ext = naturalExtensions(meld, remaining);
       // A dirty meld whose 2 can still go home and clean it: don't add cards that push that
       // further away (2♣ 4-7♣ plus a 9♣ pins the 2♣ in the 8♣'s spot), unless the round is ending.
@@ -244,6 +285,12 @@ function chooseCommit(view: PlayerView): Action {
       if (toClean !== null && !lateGame) {
         const kept: Card[] = [];
         for (const card of [...ext].sort((a, b) => positionsOf(a)[0]! - positionsOf(b)[0]!)) {
+          const arranged = arrangeMeld([...base, ...kept, card]);
+          // Clean with this card: the 2 is in its own spot, so there is nothing to protect.
+          if (arranged && !isDirty(arranged)) {
+            kept.push(card);
+            continue;
+          }
           const after = cardsToClean([...base, ...kept, card], meld.suit);
           if (after !== null && after <= toClean) kept.push(card);
         }
@@ -293,6 +340,12 @@ function chooseCommit(view: PlayerView): Action {
     remaining = without(remaining, cards);
   }
 
+  // Not enough to open with clean runs: the cleanest melds that reach the minimum.
+  if (needsOpening && mayOpenFromHand && points(playCards(plays, view.hand)) < ctx.openingMinimum) {
+    plays = cleanestOpening({ hand: view.hand, keepInHand: 2, need: ctx.openingMinimum }) ?? [];
+    remaining = without(view.hand, playCards(plays, view.hand));
+  }
+
   const addDirtyRun = () => {
     const wild = remaining.find(isWildCard);
     if (!wild) return false;
@@ -305,9 +358,7 @@ function chooseCommit(view: PlayerView): Action {
     remaining = without(remaining, run);
     return true;
   };
-  if (needsOpening) {
-    while (mayOpenFromHand && points(playCards(plays, view.hand)) < ctx.openingMinimum && addDirtyRun()) {}
-  } else if (teamHasClean && view.stockCount <= LATE_DIRTY_STOCK) {
+  if (teamHasClean && view.stockCount <= LATE_DIRTY_STOCK) {
     // Late with the clean canasta secured: wilds only cost points if caught in hand.
     // Without a clean canasta the round scores −250 whatever is on the table, so a dirty meld
     // gains nothing and spends a wild: keep it for later.
