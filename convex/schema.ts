@@ -21,6 +21,7 @@ export default defineSchema({
     playerId: v.id("players"),
     seat: v.number(),
     username: v.optional(v.string()),
+    listener: v.optional(v.boolean()),
     ready: v.boolean(),
     expires: v.number(),
   })

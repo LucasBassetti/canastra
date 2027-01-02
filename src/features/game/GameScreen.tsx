@@ -137,14 +137,24 @@ function GameTable({
           className="fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-50 mx-auto flex max-w-[480px] items-center gap-2 rounded-2xl border border-white/20 bg-felt-950 py-2 pr-1 pl-4 text-[16px] leading-snug font-semibold text-white shadow-lg"
         >
           <p className="flex-1">{voice.message}</p>
-          <button
-            type="button"
-            aria-label={t.voice.dismiss}
-            onClick={voice.dismiss}
-            className="size-10 shrink-0 text-[22px] text-white/75"
-          >
-            ×
-          </button>
+          {voice.unlock ? (
+            <button
+              type="button"
+              onClick={voice.unlock}
+              className="mr-1 min-h-11 shrink-0 rounded-xl bg-turn px-3 text-ink-black"
+            >
+              {t.voice.unlock}
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={t.voice.dismiss}
+              onClick={voice.dismiss}
+              className="size-10 shrink-0 text-[22px] text-white/75"
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
       <TableScreen

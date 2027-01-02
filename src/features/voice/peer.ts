@@ -30,11 +30,12 @@ export function voiceSdp(sdp: string) {
 // Gather ICE candidates before sending the description, so Convex only carries two
 // short-lived messages per pair. A new session ID starts a fresh negotiation.
 export function connectPeer(
-  stream: MediaStream,
+  stream: MediaStream | undefined,
   iceServers: RTCIceServer[],
   offerer: boolean,
   send: (sdp: string) => Promise<unknown>,
   failed: () => void,
+  playbackChanged: () => void,
 ) {
   const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: iceServers.length ? "relay" : "all" });
   const audio = new Audio();
@@ -50,24 +51,48 @@ export function connectPeer(
       timeout = setTimeout(failed, 8000);
     }
   };
+  let blocked = false;
+  const play = async () => {
+    if (closed || !audio.srcObject) return;
+    try {
+      await audio.play();
+      blocked = false;
+    } catch (error) {
+      if (closed) return;
+      if (!(error instanceof DOMException && error.name === "NotAllowedError")) return failed();
+      blocked = true;
+    }
+    if (!closed) playbackChanged();
+  };
   pc.ontrack = ({ track }) => {
     if (closed || track.kind !== "audio") return;
     audio.srcObject = new MediaStream([track]);
-    void audio.play().catch(() => {
+    void play();
+  };
+  // Reserve a sender without requesting a microphone. A listener can then
+  // start speaking on the same connection without a second SDP exchange.
+  let track = stream?.getAudioTracks()[0] ?? null;
+  let sender: RTCRtpSender | undefined;
+  if (track && stream) sender = pc.addTrack(track, stream);
+  else if (offerer) sender = pc.addTransceiver("audio", { direction: "sendrecv" }).sender;
+  const setTrack = (next: MediaStreamTrack | null) => {
+    track = next;
+    void sender?.replaceTrack(track).catch(() => {
       if (!closed) failed();
     });
   };
-  const track = stream.getAudioTracks()[0]!;
-  const sender = pc.addTrack(track, stream);
-  const setMuted = (muted: boolean) => {
-    void sender.replaceTrack(muted ? null : track).catch(() => {
-      if (!closed) failed();
-    });
-  };
-  if (!track.enabled) setMuted(true);
+  if (track && !track.enabled) setTrack(null);
   const negotiate = async (sdp?: string) => {
     if (sdp) await pc.setRemoteDescription({ type: offerer ? "answer" : "offer", sdp });
     if (closed || (offerer && sdp)) return;
+    if (!sender) {
+      // Reuse the transceiver created by the remote offer.
+      const audioChannel = pc.getTransceivers().find((t) => t.receiver.track.kind === "audio");
+      if (!audioChannel) return failed();
+      audioChannel.direction = "sendrecv";
+      sender = audioChannel.sender;
+      if (track) await sender.replaceTrack(track);
+    }
     await pc.setLocalDescription();
     if (pc.iceGatheringState !== "complete") {
       await new Promise<void>((resolve) => {
@@ -89,7 +114,9 @@ export function connectPeer(
   return {
     audio,
     pc,
-    setMuted,
+    setTrack,
+    play,
+    isBlocked: () => blocked && !audio.muted,
     receive(sdp: string) {
       if (received) return;
       received = true;

@@ -36,14 +36,36 @@ async function setup(solo = false) {
   const gameId = await t.mutation(api.rooms.start, { token: host, code });
   const usage = (bytes: number) => t.mutation(internal.voiceUsage.record, { checkedAt: Date.now(), bytes });
   const join = (token: string) => t.action(api.voice.join, { token, code, gameId });
-  const register = async (token: string) => {
-    const id = await t.mutation(internal.voice.register, { token, code, gameId });
+  const register = async (token: string, listener?: boolean) => {
+    const id = await t.mutation(internal.voice.register, { token, code, gameId, listener });
     if (id === "stale" || id === "limit" || id === "solo") throw new Error(id);
     await t.mutation(api.voice.renew, { token, id });
     return { token, id };
   };
   return { t, usage, join, register, gameId, code };
 }
+
+it("connects automatic listeners only to speakers and lets a listener start talking", async () => {
+  const { t, usage, register, gameId, code } = await setup();
+  const active = (token: string) => t.query(api.voice.active, { token, code, gameId });
+  await usage(0);
+  await expect(register(guest, true)).rejects.toThrow("solo");
+  const a = await register(host);
+  expect(await active(guest)).toBe(true);
+  expect(await active(outsider)).toBe(false);
+  await t.mutation(api.rooms.replaceBot, { token: outsider, code, seat: 3 });
+  const b = await register(guest, true);
+  const c = await register(outsider, true);
+  expect(await active(host)).toBe(false);
+  await t.mutation(api.voice.signal, { ...b, to: c.id, sdp: "ignored" });
+  expect(await t.query(api.voice.listen, c)).toEqual([{ id: a.id, seat: 0, sdp: null }]);
+  await t.mutation(api.voice.renew, { ...b, publish: true });
+  await t.mutation(api.voice.leave, a);
+  expect(await t.query(api.voice.listen, c)).toEqual([{ id: b.id, seat: 2, sdp: null }]);
+  await t.mutation(api.voice.leave, b);
+  expect(await active(host)).toBe(false);
+  expect(await t.query(api.voice.listen, c)).toEqual([]);
+});
 
 it("protects session IDs and only delivers a description to its seated recipient", async () => {
   const { t, usage, register, join } = await setup();

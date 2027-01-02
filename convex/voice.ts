@@ -13,7 +13,8 @@ import {
 import { requirePlayer, roomByCode, seatOfPlayer } from "./lib";
 import { checkUsage, credentials, type IceServer, status } from "./voiceUsage";
 
-const joinArgs = { token: v.string(), code: v.string(), gameId: v.id("games") };
+const tableArgs = { token: v.string(), code: v.string(), gameId: v.id("games") };
+const joinArgs = { ...tableArgs, listener: v.optional(v.boolean()) };
 type JoinArgs = { token: string; code: string; gameId: Id<"games"> };
 const sessionArgs = { token: v.string(), id: v.id("voiceSessions") };
 const lease = 100_000;
@@ -33,6 +34,27 @@ async function member(ctx: QueryCtx, { token, code, gameId }: JoinArgs) {
 }
 
 export const validate = internalQuery({ args: joinArgs, handler: member });
+
+// Watch the small session index, not the game document that changes every turn.
+export const active = query({
+  args: tableArgs,
+  handler: async (ctx, { token, code, gameId }) => {
+    const sessions = await ctx.db
+      .query("voiceSessions")
+      .withIndex("by_game", (q) => q.eq("gameId", gameId))
+      .collect();
+    if (!sessions.some((s) => s.ready && !s.listener && s.expires > Date.now())) return false;
+    const player = await requirePlayer(ctx, token);
+    const room = await roomByCode(ctx, code);
+    const seat = seatOfPlayer(room, player._id);
+    return (
+      seat >= 0 &&
+      room.gameId === gameId &&
+      room.status === "playing" &&
+      !sessions.some((s) => s.seat === seat && !s.listener && s.expires > Date.now())
+    );
+  },
+});
 
 async function remove(ctx: MutationCtx, session: Doc<"voiceSessions">) {
   for (const signal of await ctx.db
@@ -77,11 +99,18 @@ export const register = internalMutation({
       .query("voiceSessions")
       .withIndex("by_game", (q) => q.eq("gameId", args.gameId))
       .collect();
+    if (
+      args.listener &&
+      (!sessions.some((s) => s.ready && !s.listener && s.seat !== player.seat && s.expires > Date.now()) ||
+        sessions.some((s) => s.seat === player.seat && !s.listener && s.expires > Date.now()))
+    )
+      return "solo" as const;
     for (const session of sessions)
       if (session.seat === player.seat || session.expires <= Date.now()) await remove(ctx, session);
     return ctx.db.insert("voiceSessions", {
       ...player,
       username: args.username,
+      listener: args.listener,
       ready: false,
       expires: Date.now() + lease,
     });
@@ -145,7 +174,7 @@ export const listen = query({
       .withIndex("by_to", (q) => q.eq("to", id))
       .collect();
     return peers
-      .filter((p) => p.ready && p._id !== id && p.expires > Date.now())
+      .filter((p) => p.ready && p._id !== id && p.expires > Date.now() && !(me.listener && p.listener))
       .map((p) => ({
         id: p._id,
         seat: p.seat,
@@ -163,6 +192,7 @@ export const signal = mutation({
     if (
       !me?.ready ||
       !peer?.ready ||
+      (me.listener && peer.listener) ||
       peer.gameId !== me.gameId ||
       id === to ||
       peer.expires <= Date.now() ||
@@ -179,8 +209,8 @@ export const signal = mutation({
 });
 
 export const renew = mutation({
-  args: { ...sessionArgs, ack: v.optional(v.array(v.id("voiceSessions"))) },
-  handler: async (ctx, { token, id, ack }) => {
+  args: { ...sessionArgs, ack: v.optional(v.array(v.id("voiceSessions"))), publish: v.optional(v.boolean()) },
+  handler: async (ctx, { token, id, ack, publish }) => {
     const state = await quota(ctx);
     if (state !== "ok") return state;
     if (!(await current(ctx, token, id))) return "ended" as const;
@@ -194,7 +224,7 @@ export const renew = mutation({
         if (signal.sdp && ack.includes(signal.from)) await ctx.db.patch(signal._id, { sdp: "" });
       }
     }
-    await ctx.db.patch(id, { ready: true, expires: Date.now() + lease });
+    await ctx.db.patch(id, { ready: true, expires: Date.now() + lease, ...(publish && { listener: false }) });
     return "ok" as const;
   },
 });
