@@ -18,11 +18,17 @@ type JoinArgs = { token: string; code: string; gameId: Id<"games"> };
 const sessionArgs = { token: v.string(), id: v.id("voiceSessions") };
 const lease = 100_000;
 
+function canTalk(room: Doc<"rooms">, takeover: boolean[], seat: number) {
+  return !takeover[seat] && room.seats.some((slot, i) => i !== seat && slot.kind === "human" && !takeover[i]);
+}
+
 async function member(ctx: QueryCtx, { token, code, gameId }: JoinArgs) {
   const player = await requirePlayer(ctx, token);
   const room = await roomByCode(ctx, code);
   const seat = seatOfPlayer(room, player._id);
   if (seat < 0 || room.gameId !== gameId || room.status !== "playing") throw new Error("Not playing here");
+  const game = await ctx.db.get(gameId);
+  if (!game || !canTalk(room, game.takeover, seat)) return null;
   return { roomId: room._id, gameId, seat, playerId: player._id };
 }
 
@@ -44,12 +50,27 @@ async function remove(ctx: MutationCtx, session: Doc<"voiceSessions">) {
     await ctx.scheduler.runAfter(0, internal.voiceUsage.revoke, { username: session.username });
 }
 
+// Close affected calls at the transition instead of reading the large game on every voice update.
+export async function stopVoiceOnTakeover(
+  ctx: MutationCtx,
+  room: Doc<"rooms">,
+  gameId: Id<"games">,
+  takeover: boolean[],
+) {
+  const sessions = await ctx.db
+    .query("voiceSessions")
+    .withIndex("by_game", (q) => q.eq("gameId", gameId))
+    .collect();
+  for (const session of sessions) if (!canTalk(room, takeover, session.seat)) await remove(ctx, session);
+}
+
 const quota = async (ctx: QueryCtx) => status(await ctx.db.query("voiceUsage").unique(), Date.now());
 
 export const register = internalMutation({
   args: { ...joinArgs, username: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const player = await member(ctx, args);
+    if (!player) return "solo" as const;
     const state = await quota(ctx);
     if (state !== "ok") return state;
     const sessions = await ctx.db
@@ -73,14 +94,14 @@ type JoinResult =
 export const join = action({
   args: joinArgs,
   handler: async (ctx, args): Promise<JoinResult> => {
-    await ctx.runQuery(internal.voice.validate, args);
+    if (!(await ctx.runQuery(internal.voice.validate, args))) return { status: "unavailable" };
     try {
       const state = await checkUsage(ctx);
       if (state !== "ok") return { status: state === "limit" ? "limit" : "unavailable" };
       const iceServers = await credentials();
       const username = iceServers.find((s) => s.username)?.username;
       const id = await ctx.runMutation(internal.voice.register, { ...args, username });
-      if (id === "limit" || id === "stale") {
+      if (id === "limit" || id === "stale" || id === "solo") {
         if (username) await ctx.scheduler.runAfter(0, internal.voiceUsage.revoke, { username });
         return { status: id === "limit" ? "limit" : "unavailable" };
       }

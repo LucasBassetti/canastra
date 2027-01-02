@@ -99,8 +99,10 @@ function GameTable({
   seats: SeatMeta[];
   draft: TableDraft | null;
 }) {
-  const voice = useVoice(gameId, roomCode, view.seat);
-  const microphone = <Microphone state={voice.state} onClick={voice.toggle} />;
+  const canTalk =
+    !seats[view.seat]?.takenOver && seats.some((s, i) => i !== view.seat && !s.isBot && !s.takenOver);
+  const voice = useVoice(gameId, roomCode, view.seat, canTalk);
+  const microphone = <Microphone state={voice.state} onClick={canTalk ? voice.toggle : undefined} />;
   const rematch = useMutation(api.rooms.rematch);
   const navigate = useNavigate();
   const act = useMutation(api.games.act);

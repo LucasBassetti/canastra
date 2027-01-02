@@ -10,7 +10,7 @@ import { connectPeer } from "./peer";
 type Peer = ReturnType<typeof connectPeer> & { seat: number };
 type Session = Id<"voiceSessions">;
 
-export function useVoice(gameId: Id<"games">, code: string, seat: number) {
+export function useVoice(gameId: Id<"games">, code: string, seat: number, canTalk: boolean) {
   const client = useConvex();
   const [state, setState] = useState<MicState>("off");
   const [message, setMessage] = useState("");
@@ -47,7 +47,12 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number) {
     return () => clearTimeout(timer);
   }, [message]);
 
+  useEffect(() => {
+    if (!canTalk) leave();
+  }, [canTalk, leave]);
+
   const toggle = () => {
+    if (!canTalk) return;
     const active = call.current;
     if (active) {
       const mic = active.stream?.getAudioTracks()[0];

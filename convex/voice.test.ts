@@ -26,23 +26,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function setup() {
+async function setup(solo = false) {
   const t = convexTest(schema, modules);
   for (const token of [host, guest, outsider])
     await t.mutation(api.players.upsert, { token, name: token.slice(0, 4) });
   const code = await t.mutation(api.rooms.create, { token: host });
-  await t.mutation(api.rooms.join, { token: guest, code });
+  if (!solo) await t.mutation(api.rooms.join, { token: guest, code });
   await t.mutation(api.rooms.fillWithBots, { token: host, code });
   const gameId = await t.mutation(api.rooms.start, { token: host, code });
   const usage = (bytes: number) => t.mutation(internal.voiceUsage.record, { checkedAt: Date.now(), bytes });
   const join = (token: string) => t.action(api.voice.join, { token, code, gameId });
   const register = async (token: string) => {
     const id = await t.mutation(internal.voice.register, { token, code, gameId });
-    if (id === "stale" || id === "limit") throw new Error(id);
+    if (id === "stale" || id === "limit" || id === "solo") throw new Error(id);
     await t.mutation(api.voice.renew, { token, id });
     return { token, id };
   };
-  return { t, usage, join, register };
+  return { t, usage, join, register, gameId, code };
 }
 
 it("protects session IDs and only delivers a description to its seated recipient", async () => {
@@ -116,4 +116,25 @@ it("does not keep calls alive indefinitely if the usage data becomes stale", asy
 it("clamps the cycle start to the last day of short months", () => {
   vi.stubEnv("VOICE_CYCLE_DAY", "31");
   expect(cycleStart(Date.parse("2027-03-01"))).toBe("2027-02-28");
+});
+
+it("blocks a solo player before contacting Cloudflare and allows a human replacement", async () => {
+  vi.setSystemTime(new Date("2027-01-15T12:00:00Z"));
+  const { t, usage, join, register, gameId, code } = await setup(true);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  expect(await join(host)).toEqual({ status: "unavailable" });
+  expect(fetch).not.toHaveBeenCalled();
+  await usage(0);
+  expect(await t.mutation(internal.voice.register, { token: host, code, gameId })).toBe("solo");
+  await t.mutation(api.rooms.replaceBot, { token: guest, code, seat: 1 });
+  const a = await register(host);
+  const b = await register(guest);
+  const game = await t.run((ctx) => ctx.db.get(gameId));
+  vi.setSystemTime(Date.now() + 80000);
+  await t.mutation(internal.games.checkAbsence, { gameId, seat: 1, version: game!.version });
+  expect(await t.query(api.voice.listen, a)).toBe("ended");
+  expect(await t.query(api.voice.listen, b)).toBe("ended");
+  expect(await join(host)).toEqual({ status: "unavailable" });
+  expect(fetch).not.toHaveBeenCalled();
 });

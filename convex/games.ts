@@ -11,6 +11,7 @@ import { internalMutation, type MutationCtx, mutation, query } from "./_generate
 import { readKnown, readState, saveState } from "./gameStore";
 import { isOnline, recordRoundEnd, requirePlayer, seatOfPlayer, touchPresence } from "./lib";
 import { actionValidator, playValidator } from "./validators";
+import { stopVoiceOnTakeover } from "./voice";
 
 /** A bot plays its whole turn (draw, then lay down and discard) in one step after this delay. */
 const BOT_TURN_DELAY_MS = 2200;
@@ -372,6 +373,7 @@ export const checkAbsence = internalMutation({
     }
     const takeover = game.takeover.map((t, i) => (i === seat ? true : t));
     await ctx.db.patch(game._id, { takeover });
+    await stopVoiceOnTakeover(ctx, room, gameId, takeover);
     await scheduleNextStep(ctx, { ...game, takeover }, room);
   },
 });

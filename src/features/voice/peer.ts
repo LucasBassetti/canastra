@@ -1,4 +1,4 @@
-// Opus voice profile. 40 ms halves packet overhead compared to WebRTC's usual
+// Opus voice profile. 60 ms cuts packet frequency by two thirds compared to the usual
 // 20 ms. Keep in-band FEC, and let DTX skip silence instead of gating quiet speech.
 export function voiceSdp(sdp: string) {
   const opus = /^a=rtpmap:(\d+) opus\/48000/im.exec(sdp)?.[1];
@@ -12,15 +12,17 @@ export function voiceSdp(sdp: string) {
       : lines[index]!.slice(prefix.length)
           .split(";")
           .filter((p) => p && !/^\s*(usedtx|maxaveragebitrate|stereo)=/i.test(p));
-  params.push("usedtx=1", "maxaveragebitrate=16000", "stereo=0");
+  params.push("usedtx=1", "maxaveragebitrate=12000", "stereo=0");
   const fmtp = prefix + params.join(";");
   if (index < 0) lines.splice(lines.length - 1, 0, fmtp);
   else lines[index] = fmtp;
   const ptime = lines.findIndex((line) => line.startsWith("a=ptime:"));
   const max = Number(/^a=maxptime:(\d+)/m.exec(sdp)?.[1] ?? 60);
-  if (max >= 40) {
-    if (ptime < 0) lines.splice(lines.length - 1, 0, "a=ptime:40");
-    else lines[ptime] = "a=ptime:40";
+  // 60 ms is the largest native Opus frame. Respect shorter peer limits.
+  const duration = max >= 60 ? 60 : max >= 40 ? 40 : null;
+  if (duration) {
+    if (ptime < 0) lines.splice(lines.length - 1, 0, `a=ptime:${duration}`);
+    else lines[ptime] = `a=ptime:${duration}`;
   }
   return lines.join("\r\n");
 }

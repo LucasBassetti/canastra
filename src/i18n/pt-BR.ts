@@ -26,6 +26,7 @@ const rankNames: Record<Rank, string> = {
 
 export const t = {
   voice: {
+    solo: "Voz disponível com pelo menos dois jogadores humanos",
     join: "Entrar na conversa da mesa",
     joining: "Conectando à conversa…",
     mute: "Silenciar microfone",

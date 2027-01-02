@@ -63,7 +63,7 @@ Frontend (Vercel, free plan): the project builds with `pnpm build`. Production b
 
 ## Table voice
 
-Only seated players in the current game can join. The microphone button joins, then toggles mute. The table menu can silence an individual player or leave voice entirely. Leaving the table releases the microphone. WebRTC uses one audio connection per pair, with relay-only ICE in production. Audio requests mono Opus at 16 kbps with 40 ms packets and discontinuous transmission during silence. Convex stores short-lived signaling data and usage totals. It does not record audio.
+Voice requires two human players in the current game. A bot playing for an absent player does not count. The microphone button joins, then toggles mute. The table menu can silence an individual player or leave voice entirely. Leaving the table releases the microphone. WebRTC uses one audio connection per pair, with relay-only ICE in production. Audio requests mono Opus at 12 kbps with 60 ms packets (when supported) and discontinuous transmission during silence. Convex stores short-lived signaling data and usage totals. It does not record audio.
 
 Set these secrets on the **Convex deployment** before enabling production calls. Keep them out of Vite.
 

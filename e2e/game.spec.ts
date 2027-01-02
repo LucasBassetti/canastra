@@ -35,6 +35,7 @@ for (const vp of [
     await page.getByRole("button", { name: "Começar partida" }).click();
 
     await expect(page).toHaveURL(/\/jogo\//);
+    await expect(page.getByRole("button", { name: /Voz disponível com pelo menos dois/ })).toBeDisabled();
     // Bots play first (seat 1 starts); wait for our turn.
     const stock = page.getByRole("button", { name: /Comprar do monte/ });
     await expect(stock).toBeEnabled({ timeout: 40_000 });
