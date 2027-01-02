@@ -476,3 +476,53 @@
 .slim-strip {
   animation: slim-strip 200ms ease-out both;
 }
+
+/* A faint wave outside the avatar and a small voice meter over its lower edge. */
+@keyframes voice-wave {
+  from {
+    scale: 1.06;
+    opacity: 0.7;
+  }
+  to {
+    scale: 1.48;
+    opacity: 0;
+  }
+}
+
+@keyframes voice-bar {
+  0%,
+  100% {
+    scale: 1 0.38;
+  }
+  28% {
+    scale: 1 1;
+  }
+  55% {
+    scale: 1 0.52;
+  }
+  76% {
+    scale: 1 0.84;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-indicator::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--color-green-400);
+    border-radius: inherit;
+    animation: voice-wave 1050ms ease-out infinite;
+  }
+  .voice-indicator > span > span {
+    animation: voice-bar 640ms ease-in-out infinite;
+  }
+  .voice-indicator > span > span:nth-child(2) {
+    animation-delay: -180ms;
+    animation-duration: 820ms;
+  }
+  .voice-indicator > span > span:last-child {
+    animation-delay: -370ms;
+    animation-duration: 720ms;
+  }
+}

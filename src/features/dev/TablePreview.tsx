@@ -7,6 +7,7 @@ import { projectView } from "../../../engine/view";
 import { t } from "../../i18n/pt-BR";
 import { TableScreen } from "../table/TableScreen";
 import { useTurnController } from "../table/useTurnController";
+import { Microphone } from "../voice/Microphone";
 
 // Dev-only fixtures for layout checks. /dev/mesa: melds on both sides.
 // /dev/mesa?abrir: our team hasn't opened and the hand holds many melds (long summary bar).
@@ -256,6 +257,7 @@ export default function TablePreview() {
   });
   return (
     <TableScreen
+      microphone={<Microphone state="off" />}
       view={view}
       seats={seats.map((s, i) => (i === 3 ? { ...s, takenOver } : s))}
       controller={controller}

@@ -6,6 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import type { SeatMeta } from "../table/types";
 
 type Props = {
+  microphone?: React.ReactNode;
   summary: RoundSummary;
   myTeam: TeamId;
   mySeat: number;
@@ -28,6 +29,7 @@ const ROWS: Array<[keyof TeamRoundScore, string]> = [
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 export function RoundSummaryDialog({
+  microphone,
   summary,
   myTeam,
   mySeat,
@@ -47,6 +49,7 @@ export function RoundSummaryDialog({
 
   return (
     <Dialog open labelledBy="round-summary-title">
+      {microphone && <div className="float-left">{microphone}</div>}
       <h2 id="round-summary-title" className="text-center text-[26px] font-extrabold">
         {gameOver
           ? gameOver.winner === myTeam

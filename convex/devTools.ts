@@ -6,6 +6,7 @@ import { cardsOf } from "../engine/testing";
 import { type GameState, type Seat, teamOf } from "../engine/types";
 import { internalMutation } from "./_generated/server";
 import { deleteRoundEvents, readState, saveState, storedState } from "./gameStore";
+import { cycleStart, localVoice } from "./voiceUsage";
 
 // Convex exposes deployment env vars on process.env; its typecheck has no Node types.
 declare const process: { env: Record<string, string | undefined> };
@@ -95,5 +96,16 @@ export const emptyStock = internalMutation({
       round: { ...state.round, stock: [], stockExhausted: true },
     };
     await saveState(ctx, game, state, next);
+  },
+});
+
+// Simulate a quota crossing in the local voice test, then restore the empty counter.
+export const simulateVoiceUsage = internalMutation({
+  args: { bytes: v.number() },
+  handler: async (ctx, { bytes }) => {
+    if (!localVoice()) throw new ConvexError({ code: "DEV_TOOLS_DISABLED" });
+    const previous = await ctx.db.query("voiceUsage").unique();
+    if (previous) await ctx.db.delete(previous._id);
+    await ctx.db.insert("voiceUsage", { cycle: cycleStart(Date.now()), checkedAt: Date.now(), bytes });
   },
 });

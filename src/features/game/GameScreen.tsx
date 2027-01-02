@@ -20,6 +20,8 @@ import { SwitchRow } from "../../ui/SwitchRow";
 import { TableScreen } from "../table/TableScreen";
 import type { SeatMeta, TableDraft } from "../table/types";
 import { useTurnController } from "../table/useTurnController";
+import { Microphone } from "../voice/Microphone";
+import { useVoice } from "../voice/useVoice";
 import { describeEvent } from "./eventText";
 import { JoinRoomByLink } from "./JoinRoomByLink";
 import { RoundSummaryDialog } from "./RoundSummaryDialog";
@@ -65,6 +67,7 @@ export function GameScreen() {
   }
   return (
     <GameTable
+      key={id}
       gameId={id}
       roomCode={data.roomCode}
       view={view}
@@ -96,6 +99,8 @@ function GameTable({
   seats: SeatMeta[];
   draft: TableDraft | null;
 }) {
+  const voice = useVoice(gameId, roomCode, view.seat);
+  const microphone = <Microphone state={voice.state} onClick={voice.toggle} />;
   const rematch = useMutation(api.rooms.rematch);
   const navigate = useNavigate();
   const act = useMutation(api.games.act);
@@ -124,7 +129,25 @@ function GameTable({
 
   return (
     <>
+      {voice.message && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-50 mx-auto flex max-w-[480px] items-center gap-2 rounded-2xl border border-white/20 bg-felt-950 py-2 pr-1 pl-4 text-[16px] leading-snug font-semibold text-white shadow-lg"
+        >
+          <p className="flex-1">{voice.message}</p>
+          <button
+            type="button"
+            aria-label={t.voice.dismiss}
+            onClick={voice.dismiss}
+            className="size-10 shrink-0 text-[22px] text-white/75"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <TableScreen
+        microphone={microphone}
+        speaking={voice.speaking}
         view={view}
         seats={seats}
         controller={controller}
@@ -140,6 +163,7 @@ function GameTable({
 
       {showSummary && (
         <RoundSummaryDialog
+          microphone={voice.state !== "off" ? microphone : null}
           summary={summary}
           myTeam={view.team}
           mySeat={view.seat}
@@ -194,6 +218,22 @@ function GameTable({
           />
         </div>
         <div className="mt-4 flex flex-col gap-2">
+          {voice.state !== "off" && (
+            <>
+              {voice.participants.map((other) => (
+                <SwitchRow
+                  key={other}
+                  label={t.voice.listen(seats[other]?.name ?? "")}
+                  hint=""
+                  checked={!voice.silenced.includes(other)}
+                  onChange={(on) => voice.listen(other, on)}
+                />
+              ))}
+              <Button variant="secondary" onClick={() => voice.leave()}>
+                {t.voice.leave}
+              </Button>
+            </>
+          )}
           <Button variant="secondary" onClick={() => window.location.reload()}>
             {t.menu.reload}
           </Button>

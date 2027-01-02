@@ -10,6 +10,30 @@ export const seatSlot = v.union(
 );
 
 export default defineSchema({
+  voiceUsage: defineTable({
+    cycle: v.string(),
+    bytes: v.number(),
+    checkedAt: v.number(),
+  }),
+  voiceSessions: defineTable({
+    gameId: v.id("games"),
+    roomId: v.id("rooms"),
+    playerId: v.id("players"),
+    seat: v.number(),
+    username: v.optional(v.string()),
+    ready: v.boolean(),
+    expires: v.number(),
+  })
+    .index("by_game", ["gameId"])
+    .index("by_expiry", ["expires"]),
+  voiceSignals: defineTable({
+    from: v.id("voiceSessions"),
+    to: v.id("voiceSessions"),
+    sdp: v.string(),
+  })
+    .index("by_to", ["to"])
+    .index("by_from", ["from"]),
+
   // Anonymous players: the device keeps a secret token, the server maps it to a player.
   players: defineTable({
     token: v.string(),

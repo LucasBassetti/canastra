@@ -21,6 +21,8 @@ import type * as push from "../push.js";
 import type * as pushSend from "../pushSend.js";
 import type * as rooms from "../rooms.js";
 import type * as validators from "../validators.js";
+import type * as voice from "../voice.js";
+import type * as voiceUsage from "../voiceUsage.js";
 
 import type {
   ApiFromModules,
@@ -42,6 +44,8 @@ declare const fullApi: ApiFromModules<{
   pushSend: typeof pushSend;
   rooms: typeof rooms;
   validators: typeof validators;
+  voice: typeof voice;
+  voiceUsage: typeof voiceUsage;
 }>;
 
 /**

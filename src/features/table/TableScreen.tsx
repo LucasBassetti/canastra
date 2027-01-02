@@ -34,6 +34,8 @@ type TableScreenProps = {
   controller: TurnController;
   lastEvent: string | null;
   onMenu: () => void;
+  microphone?: ReactNode;
+  speaking?: ReadonlySet<number>;
   /** Another player's melds being laid down right now, shown dashed until sent. */
   draft?: TableDraft | null;
   /** The table enlarges the melds that matter by itself (menu option). */
@@ -54,6 +56,8 @@ export function TableScreen({
   controller: c,
   lastEvent,
   onMenu,
+  microphone,
+  speaking,
   draft = null,
   autoZoom = false,
 }: TableScreenProps) {
@@ -62,6 +66,7 @@ export function TableScreen({
     return {
       seat,
       name: meta?.name ?? t.table.bot,
+      speaking: speaking?.has(seat),
       isMe: seat === view.seat,
       isBot: meta?.isBot ?? true,
       takenOver: meta?.takenOver ?? false,
@@ -299,6 +304,7 @@ export function TableScreen({
           className={`relative mx-1.5 rounded-2xl border-2 pb-1 ${c.isMyTurn ? "border-turn bg-turn/8" : "border-transparent"}`}
         >
           <HandGroupsBar
+            microphone={microphone}
             groups={groups}
             openingNeed={view.opened[view.team] ? null : view.openingMinimum[view.team]}
             laidPoints={c.opening?.laid ?? null}

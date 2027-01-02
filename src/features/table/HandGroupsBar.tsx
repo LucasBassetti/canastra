@@ -7,6 +7,7 @@ import { DROP_DISCARD, useDropTarget } from "./TableDnd";
 
 type HandGroupsBarProps = {
   groups: HandGroup[];
+  microphone?: ReactNode;
   /** Opening minimum still to reach, or null once the team has opened. */
   openingNeed: number | null;
   /** Points laid down this turn toward the opening; shown instead of the hand's total while set. */
@@ -31,6 +32,7 @@ type HandGroupsBarProps = {
 /** One-line summary of the melds lined up in the hand, plus opening progress and "Organizar". */
 export function HandGroupsBar({
   groups,
+  microphone,
   openingNeed,
   laidPoints = null,
   maxPoints = null,
@@ -76,7 +78,7 @@ export function HandGroupsBar({
     );
 
   return (
-    <div className="flex items-center gap-2 px-2 pt-1.5">
+    <div className="flex items-center gap-1 px-1 pt-1.5 max-[359px]:gap-0.5 max-[359px]:[&>button]:size-9">
       <button
         type="button"
         onClick={onMenu}
@@ -97,6 +99,7 @@ export function HandGroupsBar({
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
       </button>
+      {microphone}
       {onUndo && (
         // Brings cards back to the hand. On the menu's side, away from the trash button.
         <button
@@ -123,7 +126,7 @@ export function HandGroupsBar({
       )}
       {/* overflow-hidden keeps the pill inside its column; the group list scrolls on its own. */}
       <div className="flex h-10 min-w-0 flex-1 items-center overflow-hidden rounded-full bg-felt-950/60 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
-        <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto pr-1.5 pl-2.5 [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex h-full min-w-0 flex-1 items-center overflow-x-auto pl-[7px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {groups.length === 0 ? (
             <span className="truncate text-[14px] text-white/55">{t.table.noHandMelds}</span>
           ) : (
@@ -134,23 +137,28 @@ export function HandGroupsBar({
                 disabled={!canSelect}
                 aria-label={t.table.groupLabel(g.points)}
                 onClick={() => onSelectGroup(g.cards.map((c) => c.id))}
-                className="flex h-full shrink-0 items-center gap-1 rounded-full px-[3px] text-[16px] font-bold tabular-nums disabled:cursor-default"
+                className="grid h-full w-8 min-w-[25px] place-items-center px-[1px] text-[16px] font-bold tabular-nums disabled:cursor-default"
               >
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-full"
-                  style={{ background: GROUP_COLORS[i % GROUP_COLORS.length] }}
-                />
-                {g.points}
+                <span className="flex flex-col items-center gap-[3px] leading-[18px]">
+                  <span
+                    aria-hidden="true"
+                    className="h-[3px] w-[18px] rounded-full"
+                    style={{ background: GROUP_COLORS[i % GROUP_COLORS.length] }}
+                  />
+                  {g.points}
+                </span>
               </button>
             ))
           )}
         </div>
+        {openingNeed !== null && groups.length > 0 && (
+          <span aria-hidden="true" className="mx-[2px] h-5 w-px shrink-0 bg-white/20" />
+        )}
         {openingNeed !== null && (
           <span
             role="img"
             aria-label={t.table.openingProgressLabel(total, openingNeed, more)}
-            className="flex shrink-0 items-center pr-3.5 pl-1 text-[16px] tracking-tight font-extrabold tabular-nums"
+            className="flex shrink-0 items-center pr-2.5 pl-[3px] text-[16px] tracking-tight font-extrabold tabular-nums"
           >
             {/* Yellow while short of the minimum, green once it's reached. */}
             <span className={reached ? "text-[#4ade80]" : "text-turn"}>{total}</span>

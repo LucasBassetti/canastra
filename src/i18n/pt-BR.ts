@@ -25,6 +25,23 @@ const rankNames: Record<Rank, string> = {
 };
 
 export const t = {
+  voice: {
+    join: "Entrar na conversa da mesa",
+    joining: "Conectando à conversa…",
+    mute: "Silenciar microfone",
+    unmute: "Ativar microfone",
+    leave: "Sair da conversa",
+    muted: "Microfone desligado. Você continua ouvindo a mesa.",
+    live: "Microfone ligado. Todos na conversa podem ouvir você.",
+    limit:
+      "Limite mensal de voz atingido. A conversa volta no próximo ciclo. A partida continua normalmente.",
+    unavailable: "Voz indisponível no momento. Tente de novo mais tarde.",
+    permission: "Permita o acesso ao microfone no navegador para conversar.",
+    failed: "A conexão de voz caiu. Toque no microfone para entrar de novo.",
+    reconnect: "Reconectando à conversa…",
+    listen: (name: string) => `Ouvir ${name}`,
+    dismiss: "Fechar aviso de voz",
+  },
   appName: "Canastra",
   home: {
     title: "Canastra",

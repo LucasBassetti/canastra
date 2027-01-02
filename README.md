@@ -60,3 +60,21 @@ npx convex deploy
 Frontend (Vercel, free plan): the project builds with `pnpm build`. Production builds read the backend URL from `.env.production` (`VITE_CONVEX_PROD_URL=https://wandering-gopher-65.convex.cloud`, team `lblabs`, project `canastra-85012`), so no dashboard variable is needed. It is a public URL, not a secret.
 
 `public/_redirects` covers Cloudflare Pages / Netlify if you prefer those (build command `pnpm build`, output `dist`, env `VITE_CONVEX_URL=https://<prod>.convex.cloud`).
+
+## Table voice
+
+Only seated players in the current game can join. The microphone button joins, then toggles mute. The table menu can silence an individual player or leave voice entirely. Leaving the table releases the microphone. WebRTC uses one audio connection per pair, with relay-only ICE in production. Audio requests mono Opus at 16 kbps with 40 ms packets and discontinuous transmission during silence. Convex stores short-lived signaling data and usage totals. It does not record audio.
+
+Set these secrets on the **Convex deployment** before enabling production calls. Keep them out of Vite.
+
+| Variable | Value |
+|---|---|
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Cloudflare [TURN key ID and secret](https://developers.cloudflare.com/realtime/turn/generate-credentials/) for temporary credentials |
+| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | Same Cloudflare account and token with Account Analytics read permission for [TURN analytics](https://developers.cloudflare.com/realtime/turn/analytics/) |
+| `VOICE_CYCLE_DAY` | Optional day of month in UTC matching the account cycle, default 1. Short months use their last day if needed. |
+
+Verify the connection with `pnpm exec convex run --deployment lblabs:canastra-85012:prod voiceUsage:refresh` after setting the variables. The app checks account-wide TURN egress on entry and roughly every minute during calls. At 900 decimal GB it warns in Convex logs. At 950 GB it blocks entry, ends calls and requests revocation of active credentials. The first request in a new cycle fetches fresh usage. Missing configuration or stale measurements prevent calls. Credentials expire after four hours. A connection failure triggers one automatic retry per minute.
+
+Use a dedicated account or budget separately for other Realtime services. [The free allowance](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) is shared with SFU and the check only measures TURN. Analytics and revocations can lag, so this application limit cannot guarantee a zero bill.
+
+For local testing, run the local Convex backend and set `node scripts/convex-local.mjs env set VOICE_LOCAL true`. This allows direct connections on localhost without Cloudflare. Use `TEST_LOCAL_VOICE=1 pnpm e2e e2e/voice.spec.ts` on an isolated local deployment. The test uses simulated microphones, temporarily blocks all local calls and resets the local counter.

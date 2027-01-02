@@ -1,0 +1,119 @@
+// @vitest-environment edge-runtime
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import schema from "./schema";
+import { cycleStart } from "./voiceUsage";
+
+const modules = import.meta.glob("./**/*.ts");
+const host = "host-token-00000000001";
+const guest = "guest-token-0000000002";
+const outsider = "outsider-token-00000003";
+const GB = 1e9;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-01-31T23:59:00Z"));
+  vi.stubEnv("VOICE_CYCLE_DAY", "1");
+  vi.stubEnv("VOICE_LOCAL", "false");
+  for (const key of ["CF_ACCOUNT_ID", "CF_ANALYTICS_TOKEN", "TURN_KEY_ID", "TURN_KEY_API_TOKEN"])
+    vi.stubEnv(key, "test");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+async function setup() {
+  const t = convexTest(schema, modules);
+  for (const token of [host, guest, outsider])
+    await t.mutation(api.players.upsert, { token, name: token.slice(0, 4) });
+  const code = await t.mutation(api.rooms.create, { token: host });
+  await t.mutation(api.rooms.join, { token: guest, code });
+  await t.mutation(api.rooms.fillWithBots, { token: host, code });
+  const gameId = await t.mutation(api.rooms.start, { token: host, code });
+  const usage = (bytes: number) => t.mutation(internal.voiceUsage.record, { checkedAt: Date.now(), bytes });
+  const join = (token: string) => t.action(api.voice.join, { token, code, gameId });
+  const register = async (token: string) => {
+    const id = await t.mutation(internal.voice.register, { token, code, gameId });
+    if (id === "stale" || id === "limit") throw new Error(id);
+    await t.mutation(api.voice.renew, { token, id });
+    return { token, id };
+  };
+  return { t, usage, join, register };
+}
+
+it("protects session IDs and only delivers a description to its seated recipient", async () => {
+  const { t, usage, register, join } = await setup();
+  await usage(0);
+  await expect(join(outsider)).rejects.toThrow("Not playing here");
+  const a = await register(host);
+  const b = await register(guest);
+  await t.mutation(api.voice.signal, { ...a, to: b.id, sdp: "offer" });
+  expect(await t.query(api.voice.listen, { id: b.id, token: outsider })).toBe("ended");
+  expect(await t.query(api.voice.listen, b)).toEqual([{ id: a.id, seat: 0, sdp: "offer" }]);
+  await t.mutation(api.voice.renew, { ...b, ack: [a.id] });
+  await t.mutation(api.voice.signal, { ...a, to: b.id, sdp: "duplicate" });
+  expect(await t.query(api.voice.listen, b)).toEqual([{ id: a.id, seat: 0, sdp: null }]);
+  await t.mutation(api.voice.leave, a);
+  expect(await t.query(api.voice.listen, b)).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query("voiceSignals").collect())).toEqual([]);
+});
+
+it("cuts off active calls at 950 GB, refuses admission and resets only on a fresh cycle", async () => {
+  const { t, usage, register, join } = await setup();
+  await usage(950 * GB - 1);
+  const a = await register(host);
+  expect(await t.mutation(api.voice.renew, a)).toBe("ok");
+  await usage(950 * GB);
+  await usage(0);
+  expect(await t.query(api.voice.listen, a)).toBe("limit");
+  expect(await t.mutation(api.voice.renew, a)).toBe("limit");
+  expect(await join(guest)).toEqual({ status: "limit" });
+  await t.mutation(internal.voice.sweep, {});
+  expect(await t.run((ctx) => ctx.db.get(a.id))).toBeNull();
+  vi.setSystemTime(new Date("2027-02-01T00:00:00Z"));
+  expect(await usage(0)).toBe("ok");
+  expect(await register(guest)).toBeDefined();
+});
+
+it("sums Cloudflare usage across the cycle before issuing any credentials", async () => {
+  const { join } = await setup();
+  const fetch = vi.fn(async () =>
+    Response.json({
+      data: {
+        viewer: {
+          accounts: [
+            Object.fromEntries(
+              Array.from({ length: 6 }, (_, i) => [
+                `d${i}`,
+                [{ sum: { egressBytes: i === 5 ? 200 * GB : 150 * GB } }],
+              ]),
+            ),
+          ],
+        },
+      },
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  expect(await join(host)).toEqual({ status: "limit" });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("does not keep calls alive indefinitely if the usage data becomes stale", async () => {
+  const { t, usage, register } = await setup();
+  vi.setSystemTime(new Date("2027-02-12T12:00:00Z"));
+  await usage(100);
+  const a = await register(host);
+  vi.setSystemTime(Date.now() + 80000);
+  expect(await t.mutation(api.voice.renew, a)).toBe("ok");
+  vi.setSystemTime(Date.now() + 71000);
+  expect(await t.mutation(api.voice.renew, a)).toBe("stale");
+});
+
+it("clamps the cycle start to the last day of short months", () => {
+  vi.stubEnv("VOICE_CYCLE_DAY", "31");
+  expect(cycleStart(Date.parse("2027-03-01"))).toBe("2027-02-28");
+});

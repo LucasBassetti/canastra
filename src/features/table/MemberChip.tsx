@@ -13,15 +13,29 @@ export function MemberChip({ seat }: { seat: SeatViewModel }) {
         seat.isActive ? "bg-turn text-ink-black" : "bg-felt-950/60"
       }`}
     >
-      <SeatAvatar
-        // A bot playing for someone who's away shows as the robot, next to the person's name.
-        kind={seat.isBot || seat.takenOver ? "bot" : "human"}
-        name={seat.name}
-        iconSize={18}
-        className={`size-8 text-[16px] max-[379px]:size-7 ${
-          seat.isActive ? "bg-ink-black text-turn" : seat.team === "us" ? "bg-us-strong" : "bg-them-strong"
-        }`}
-      />
+      <span className="relative shrink-0">
+        <SeatAvatar
+          // A bot playing for someone who's away shows as the robot, next to the person's name.
+          kind={seat.isBot || seat.takenOver ? "bot" : "human"}
+          name={seat.name}
+          iconSize={18}
+          className={`size-8 text-[16px] max-[379px]:size-7 ${seat.speaking ? "ring-[3px] ring-green-400" : ""} ${
+            seat.isActive ? "bg-ink-black text-turn" : seat.team === "us" ? "bg-us-strong" : "bg-them-strong"
+          }`}
+        />
+        {seat.speaking && (
+          <span
+            aria-hidden="true"
+            className="voice-indicator pointer-events-none absolute inset-0 rounded-full"
+          >
+            <span className="absolute -right-[3px] -bottom-[3px] flex size-[17px] items-center justify-center gap-[1.5px] rounded-full bg-green-400 ring-[1.5px] ring-felt-950">
+              <span className="h-[6px] w-[2px] rounded-full bg-felt-950" />
+              <span className="h-[11px] w-[2px] rounded-full bg-felt-950" />
+              <span className="h-[7px] w-[2px] rounded-full bg-felt-950" />
+            </span>
+          </span>
+        )}
+      </span>
       <span className="flex min-w-[58px] flex-col leading-tight">
         <span className="truncate whitespace-nowrap text-[15px] font-bold max-[379px]:text-[14px]">
           {seat.isMe ? t.table.you : seat.name}

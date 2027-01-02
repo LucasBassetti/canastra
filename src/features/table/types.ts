@@ -6,6 +6,7 @@ export type SeatViewModel = {
   seat: number;
   name: string;
   isMe: boolean;
+  speaking?: boolean;
   isBot: boolean;
   takenOver: boolean;
   team: TeamSide;
