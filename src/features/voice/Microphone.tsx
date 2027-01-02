@@ -2,9 +2,17 @@ import { t } from "../../i18n/pt-BR";
 
 export type MicState = "off" | "joining" | "live" | "muted";
 
-export function Microphone({ state, onClick }: { state: MicState; onClick?: () => void }) {
+export function Microphone({
+  state,
+  onClick,
+  disabledLabel = t.voice.solo,
+}: {
+  state: MicState;
+  onClick?: () => void;
+  disabledLabel?: string;
+}) {
   const label = !onClick
-    ? t.voice.solo
+    ? disabledLabel
     : { off: t.voice.join, joining: t.voice.joining, live: t.voice.mute, muted: t.voice.unmute }[state];
   return (
     <button

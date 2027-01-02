@@ -69,6 +69,7 @@ export default defineSchema({
     gameId: v.optional(v.id("games")),
     /** Left out of the open tables list (only people with the link or code can sit). */
     private: v.optional(v.boolean()),
+    voiceDisabled: v.optional(v.boolean()),
     /** The new-table notice already reached someone: opening the table again doesn't repeat it. */
     announced: v.optional(v.boolean()),
     /** The game is paused because nobody was online: the table doesn't show in the list. */

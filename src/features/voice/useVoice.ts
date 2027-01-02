@@ -11,9 +11,9 @@ type Peer = ReturnType<typeof connectPeer> & { seat: number };
 type Session = Id<"voiceSessions">;
 
 function voiceNotice(peers: Map<Session, Peer>, live?: boolean) {
+  if (live === undefined) return "";
   if (!peers.size) return live ? t.voice.waiting : t.voice.waitingMuted;
   if (![...peers.values()].some((peer) => peer.pc.connectionState === "connected")) return t.voice.joining;
-  if (live === undefined) return t.voice.listening;
   return live ? t.voice.live : t.voice.muted;
 }
 
@@ -21,7 +21,7 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number, canTal
   const client = useConvex();
   const [state, setState] = useState<MicState>("off");
   const [blocked, setBlocked] = useState(false);
-  const [optedOut, setOptedOut] = useState(false);
+  const [autoJoin, setAutoJoin] = useState<"on" | "off" | "failed">("on");
   const [message, setMessage] = useState("");
   const [speaking, setSpeaking] = useState(new Set<number>());
   const [participants, setParticipants] = useState<number[]>([]);
@@ -36,7 +36,7 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number, canTal
   const leave = useCallback((notice = "") => {
     call.current?.stop();
     call.current = null;
-    if (notice) setOptedOut(true);
+    if (notice) setAutoJoin("failed");
     setBlocked(false);
     setState("off");
     setSpeaking(new Set());
@@ -59,7 +59,10 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number, canTal
   }, [message]);
 
   useEffect(() => {
-    if (!canTalk) leave();
+    if (!canTalk) {
+      leave();
+      setAutoJoin((value) => (value === "failed" ? "on" : value));
+    }
   }, [canTalk, leave]);
 
   const join = useCallback(
@@ -123,7 +126,7 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number, canTal
         if (ready !== "ok") return leave(ready === "limit" ? t.voice.limit : t.voice.failed);
         const microphone = () => stream?.getAudioTracks()[0];
         setState(microphone()?.enabled ? "live" : "muted");
-        setMessage(t.voice.joining);
+        if (!listeningOnly) setMessage(t.voice.joining);
         let disposed = false;
         // Renewals and SDP updates shouldn't reopen a dismissed notice.
         let previous: string | undefined;
@@ -277,23 +280,22 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number, canTal
 
   const active = useQuery(
     api.voice.active,
-    canTalk && !optedOut && state === "off" ? { token: getToken(), code, gameId } : "skip",
+    canTalk && autoJoin === "on" && state === "off" ? { token: getToken(), code, gameId } : "skip",
   );
   useEffect(() => {
     if (active) join(true);
   }, [active, join]);
 
-  function unlock() {
+  const unlock = useCallback(() => {
     for (const peer of call.current?.peers.values() ?? []) if (peer.isBlocked()) void peer.play();
-  }
+  }, []);
 
   function toggle() {
     if (!canTalk || state === "joining") return;
     if (!call.current) {
-      setOptedOut(false);
+      setAutoJoin("on");
       join(false);
     } else {
-      unlock();
       call.current.toggle?.();
     }
   }
@@ -312,11 +314,11 @@ export function useVoice(gameId: Id<"games">, code: string, seat: number, canTal
   return {
     state,
     toggle,
-    message: blocked ? t.voice.blocked : message,
+    message,
     unlock: blocked ? unlock : undefined,
     dismiss: () => setMessage(""),
     leave: () => {
-      setOptedOut(true);
+      setAutoJoin("off");
       leave();
     },
     participants,

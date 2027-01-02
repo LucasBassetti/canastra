@@ -111,6 +111,8 @@ export const view = query({
     );
     return {
       roomCode: room.code,
+      isHost: room.hostPlayerId === player._id,
+      voiceEnabled: !room.voiceDisabled,
       /** The room's current game: differs from this one once someone started a rematch. */
       currentGameId: room.gameId ?? gameId,
       seats,

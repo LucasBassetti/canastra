@@ -16,15 +16,15 @@ import { useWakeLock } from "../../lib/useWakeLock";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Screen } from "../../ui/Screen";
-import { SwitchRow } from "../../ui/SwitchRow";
 import { TableScreen } from "../table/TableScreen";
 import type { SeatMeta, TableDraft } from "../table/types";
 import { useTurnController } from "../table/useTurnController";
 import { Microphone } from "../voice/Microphone";
 import { useVoice } from "../voice/useVoice";
+import { VoicePlaybackPrompt } from "../voice/VoicePlaybackPrompt";
 import { describeEvent } from "./eventText";
-import { JoinRoomByLink } from "./JoinRoomByLink";
 import { RoundSummaryDialog } from "./RoundSummaryDialog";
+import { TableMenu } from "./TableMenu";
 import { useShareDraft } from "./useShareDraft";
 
 export function GameScreen() {
@@ -70,6 +70,8 @@ export function GameScreen() {
       key={id}
       gameId={id}
       roomCode={data.roomCode}
+      isHost={data.isHost}
+      voiceEnabled={data.voiceEnabled}
       view={view}
       seats={withBotNames(data.seats)}
       draft={(draft ?? null) as TableDraft | null}
@@ -89,20 +91,32 @@ function withBotNames(seats: SeatMeta[]): SeatMeta[] {
 function GameTable({
   gameId,
   roomCode,
+  isHost,
+  voiceEnabled,
   view,
   seats,
   draft,
 }: {
   gameId: Id<"games">;
   roomCode: string;
+  isHost: boolean;
+  voiceEnabled: boolean;
   view: PlayerView;
   seats: SeatMeta[];
   draft: TableDraft | null;
 }) {
   const canTalk =
-    !seats[view.seat]?.takenOver && seats.some((s, i) => i !== view.seat && !s.isBot && !s.takenOver);
+    voiceEnabled &&
+    !seats[view.seat]?.takenOver &&
+    seats.some((s, i) => i !== view.seat && !s.isBot && !s.takenOver);
   const voice = useVoice(gameId, roomCode, view.seat, canTalk);
-  const microphone = <Microphone state={voice.state} onClick={canTalk ? voice.toggle : undefined} />;
+  const microphone = (
+    <Microphone
+      state={voice.state}
+      onClick={canTalk ? voice.toggle : undefined}
+      disabledLabel={voiceEnabled ? t.voice.solo : t.voice.disabled}
+    />
+  );
   const rematch = useMutation(api.rooms.rematch);
   const navigate = useNavigate();
   const act = useMutation(api.games.act);
@@ -131,30 +145,23 @@ function GameTable({
 
   return (
     <>
-      {voice.message && (
+      {voice.unlock && !menuOpen && !showSummary && !controller.confirmGoOut.open && (
+        <VoicePlaybackPrompt unlock={voice.unlock} leave={voice.leave} live={voice.state === "live"} />
+      )}
+      {voice.message && !menuOpen && !voice.unlock && (
         <div
           role="alert"
           className="fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-50 mx-auto flex max-w-[480px] items-center gap-2 rounded-2xl border border-white/20 bg-felt-950 py-2 pr-1 pl-4 text-[16px] leading-snug font-semibold text-white shadow-lg"
         >
           <p className="flex-1">{voice.message}</p>
-          {voice.unlock ? (
-            <button
-              type="button"
-              onClick={voice.unlock}
-              className="mr-1 min-h-11 shrink-0 rounded-xl bg-turn px-3 text-ink-black"
-            >
-              {t.voice.unlock}
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label={t.voice.dismiss}
-              onClick={voice.dismiss}
-              className="size-10 shrink-0 text-[22px] text-white/75"
-            >
-              ×
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label={t.voice.dismiss}
+            onClick={voice.dismiss}
+            className="size-10 shrink-0 text-[22px] text-white/75"
+          >
+            ×
+          </button>
         </div>
       )}
       <TableScreen
@@ -207,79 +214,22 @@ function GameTable({
         </div>
       </Dialog>
 
-      <Dialog
+      <TableMenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
-        labelledBy="menu-title"
-        closeLabel={t.table.closeMenu}
-      >
-        {/* Side padding keeps the centered title clear of the ✕ in the corner. */}
-        <h2 id="menu-title" className="px-12 text-center text-[24px] leading-[44px] font-extrabold">
-          {t.table.round(view.roundNumber)}
-        </h2>
-        <RoomCodeCard code={roomCode} />
-        <div className="mt-2">
-          <SwitchRow
-            label={t.menu.autoZoom}
-            hint={t.menu.autoZoomHint}
-            checked={autoZoom}
-            onChange={(on) => {
-              setAutoZoom(on);
-              saveAutoZoom(on);
-            }}
-          />
-        </div>
-        <div className="mt-4 flex flex-col gap-2">
-          {voice.state !== "off" && (
-            <>
-              {voice.participants.map((other) => (
-                <SwitchRow
-                  key={other}
-                  label={t.voice.listen(seats[other]?.name ?? "")}
-                  hint=""
-                  checked={!voice.silenced.includes(other)}
-                  onChange={(on) => voice.listen(other, on)}
-                />
-              ))}
-              <Button variant="secondary" onClick={() => voice.leave()}>
-                {t.voice.leave}
-              </Button>
-            </>
-          )}
-          <Button variant="secondary" onClick={() => window.location.reload()}>
-            {t.menu.reload}
-          </Button>
-          <JoinRoomByLink onDone={() => setMenuOpen(false)} />
-          <Button variant="ghost" onClick={() => navigate("/")}>
-            {t.table.leaveGame}
-          </Button>
-        </div>
-      </Dialog>
+        gameId={gameId}
+        code={roomCode}
+        round={view.roundNumber}
+        isHost={isHost}
+        voiceEnabled={voiceEnabled}
+        voice={voice}
+        seats={seats}
+        autoZoom={autoZoom}
+        onZoom={(on) => {
+          setAutoZoom(on);
+          saveAutoZoom(on);
+        }}
+      />
     </>
-  );
-}
-
-/** The table's code, so someone can be invited mid-game (they take a bot's seat). */
-function RoomCodeCard({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    void navigator.clipboard?.writeText(`${window.location.origin}/sala/${code}`).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    });
-  return (
-    <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-felt-950/60 py-2.5 ps-4 pe-2.5">
-      <p className="flex flex-col leading-tight">
-        <span className="text-[15px] text-white/70">{t.room.codeIs}</span>
-        <span className="text-[28px] font-extrabold tracking-[0.16em]">{code}</span>
-      </p>
-      <button
-        type="button"
-        onClick={copy}
-        className="min-h-[48px] rounded-xl bg-white/10 px-4 text-[16px] font-bold whitespace-nowrap shadow-[inset_0_0_0_2px_rgb(255_255_255/0.25)] transition-[scale] duration-150 active:scale-[0.96]"
-      >
-        <span aria-live="polite">{copied ? t.room.copied : t.room.copyLinkShort}</span>
-      </button>
-    </div>
   );
 }

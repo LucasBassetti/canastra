@@ -9,11 +9,20 @@ type DialogProps = {
   closeLabel?: string;
   /** Slides up from the bottom edge instead of sitting in the middle: for a quick choice. */
   sheet?: boolean;
+  compact?: boolean;
   children: ReactNode;
 };
 
 /** Native <dialog>: focus trap, Escape and inert background come from the platform. */
-export function Dialog({ open, onClose, labelledBy, closeLabel, sheet = false, children }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  labelledBy,
+  closeLabel,
+  sheet = false,
+  compact = false,
+  children,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -44,7 +53,9 @@ export function Dialog({ open, onClose, labelledBy, closeLabel, sheet = false, c
       className={`overscroll-contain border-0 bg-felt-900 text-white shadow-2xl backdrop:bg-black/60 ${
         sheet
           ? "sheet-enter mx-auto mt-auto mb-0 w-full max-w-[520px] rounded-t-[28px] px-5 pt-5 pb-[max(28px,env(safe-area-inset-bottom))]"
-          : "m-auto w-[min(92vw,440px)] rounded-3xl p-5"
+          : compact
+            ? "m-auto w-[min(86vw,340px)] rounded-3xl p-5"
+            : "m-auto w-[min(92vw,440px)] rounded-3xl p-5"
       }`}
     >
       {closeLabel && onClose && (

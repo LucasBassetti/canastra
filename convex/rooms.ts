@@ -16,6 +16,7 @@ import {
   seatOfPlayer,
   touchPresence,
 } from "./lib";
+import { stopTableVoice } from "./voice";
 
 /**
  * Delay before telling subscribed devices about a new table, for app versions that create it
@@ -42,6 +43,19 @@ function requireHost(room: Doc<"rooms">, player: Doc<"players">) {
 function requireLobby(room: Doc<"rooms">) {
   if (room.status !== "lobby") throw new ConvexError({ code: "ROOM_IN_PROGRESS" });
 }
+
+export const setVoiceEnabled = mutation({
+  args: { token: v.string(), code: v.string(), gameId: v.id("games"), enabled: v.boolean() },
+  handler: async (ctx, { token, code, gameId, enabled }) => {
+    const player = await requirePlayer(ctx, token);
+    const room = await roomByCode(ctx, code);
+    requireHost(room, player);
+    if (room.status !== "playing" || room.gameId !== gameId)
+      throw new ConvexError({ code: "ROOM_NOT_PLAYING" });
+    await ctx.db.patch(room._id, { voiceDisabled: !enabled });
+    if (!enabled) await stopTableVoice(ctx, gameId);
+  },
+});
 
 export const create = mutation({
   args: { token: v.string(), private: v.optional(v.boolean()) },

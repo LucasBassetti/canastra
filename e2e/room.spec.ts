@@ -114,6 +114,8 @@ test("someone joins a game in progress in a bot's seat", async ({ browser }) => 
   await guest.getByRole("button", { name: "Menu" }).click();
   await expect(autoZoom).toHaveAttribute("aria-checked", "true");
   await expect(guest.getByRole("button", { name: "Recarregar a página" })).toBeVisible();
+  await expect(guest.getByLabel("Link ou código da sala")).toBeHidden();
+  await guest.getByRole("button", { name: "Entrar em outra mesa" }).click();
   await guest.getByLabel("Link ou código da sala").fill(`Entre por este link: ${url}`);
   await guest.screenshot({ path: ".context/screenshots/menu-390.png" });
   await guest.getByRole("button", { name: "Abrir" }).click();

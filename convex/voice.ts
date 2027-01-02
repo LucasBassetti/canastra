@@ -28,6 +28,7 @@ async function member(ctx: QueryCtx, { token, code, gameId }: JoinArgs) {
   const room = await roomByCode(ctx, code);
   const seat = seatOfPlayer(room, player._id);
   if (seat < 0 || room.gameId !== gameId || room.status !== "playing") throw new Error("Not playing here");
+  if (room.voiceDisabled) return null;
   const game = await ctx.db.get(gameId);
   if (!game || !canTalk(room, game.takeover, seat)) return null;
   return { roomId: room._id, gameId, seat, playerId: player._id };
@@ -39,16 +40,14 @@ export const validate = internalQuery({ args: joinArgs, handler: member });
 export const active = query({
   args: tableArgs,
   handler: async (ctx, { token, code, gameId }) => {
-    const sessions = await ctx.db
-      .query("voiceSessions")
-      .withIndex("by_game", (q) => q.eq("gameId", gameId))
-      .collect();
+    const sessions = await sessionsForGame(ctx, gameId);
     if (!sessions.some((s) => s.ready && !s.listener && s.expires > Date.now())) return false;
     const player = await requirePlayer(ctx, token);
     const room = await roomByCode(ctx, code);
     const seat = seatOfPlayer(room, player._id);
     return (
       seat >= 0 &&
+      !room.voiceDisabled &&
       room.gameId === gameId &&
       room.status === "playing" &&
       !sessions.some((s) => s.seat === seat && !s.listener && s.expires > Date.now())
@@ -72,6 +71,17 @@ async function remove(ctx: MutationCtx, session: Doc<"voiceSessions">) {
     await ctx.scheduler.runAfter(0, internal.voiceUsage.revoke, { username: session.username });
 }
 
+async function sessionsForGame(ctx: QueryCtx, gameId: Id<"games">) {
+  return ctx.db
+    .query("voiceSessions")
+    .withIndex("by_game", (q) => q.eq("gameId", gameId))
+    .collect();
+}
+
+export async function stopTableVoice(ctx: MutationCtx, gameId: Id<"games">) {
+  for (const session of await sessionsForGame(ctx, gameId)) await remove(ctx, session);
+}
+
 // Close affected calls at the transition instead of reading the large game on every voice update.
 export async function stopVoiceOnTakeover(
   ctx: MutationCtx,
@@ -79,10 +89,7 @@ export async function stopVoiceOnTakeover(
   gameId: Id<"games">,
   takeover: boolean[],
 ) {
-  const sessions = await ctx.db
-    .query("voiceSessions")
-    .withIndex("by_game", (q) => q.eq("gameId", gameId))
-    .collect();
+  const sessions = await sessionsForGame(ctx, gameId);
   for (const session of sessions) if (!canTalk(room, takeover, session.seat)) await remove(ctx, session);
 }
 
@@ -95,10 +102,7 @@ export const register = internalMutation({
     if (!player) return "solo" as const;
     const state = await quota(ctx);
     if (state !== "ok") return state;
-    const sessions = await ctx.db
-      .query("voiceSessions")
-      .withIndex("by_game", (q) => q.eq("gameId", args.gameId))
-      .collect();
+    const sessions = await sessionsForGame(ctx, args.gameId);
     if (
       args.listener &&
       (!sessions.some((s) => s.ready && !s.listener && s.seat !== player.seat && s.expires > Date.now()) ||
@@ -150,6 +154,7 @@ async function current(ctx: QueryCtx, token: string, id: Id<"voiceSessions">) {
   if (
     player._id !== session.playerId ||
     !room ||
+    room.voiceDisabled ||
     room.gameId !== session.gameId ||
     room.status !== "playing" ||
     seatOfPlayer(room, player._id) !== session.seat
@@ -165,10 +170,7 @@ export const listen = query({
     if (state !== "ok") return state;
     const me = await current(ctx, token, id);
     if (!me) return "ended" as const;
-    const peers = await ctx.db
-      .query("voiceSessions")
-      .withIndex("by_game", (q) => q.eq("gameId", me.gameId))
-      .collect();
+    const peers = await sessionsForGame(ctx, me.gameId);
     const signals = await ctx.db
       .query("voiceSignals")
       .withIndex("by_to", (q) => q.eq("to", id))

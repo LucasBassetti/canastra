@@ -45,6 +45,36 @@ async function setup(solo = false) {
   return { t, usage, join, register, gameId, code };
 }
 
+it("lets only the host shut down voice and blocks even pending joins until re-enabled", async () => {
+  const { t, usage, register, join, gameId, code } = await setup();
+  const setVoice = (token: string, enabled: boolean) =>
+    t.mutation(api.rooms.setVoiceEnabled, { token, gameId, code, enabled });
+  const view = (token: string) => t.query(api.games.view, { token, gameId });
+  await usage(0);
+  const a = await register(host);
+  const b = await register(guest, true);
+  await t.mutation(api.voice.signal, { ...a, to: b.id, sdp: "offer" });
+  expect(await view(host)).toMatchObject({ isHost: true, voiceEnabled: true });
+  await expect(setVoice(guest, false)).rejects.toThrow("HOST_ONLY");
+  await setVoice(host, false);
+  expect(await view(guest)).toMatchObject({ isHost: false, voiceEnabled: false });
+  expect(await t.query(api.voice.listen, a)).toBe("ended");
+  expect(await t.mutation(api.voice.renew, { ...b, publish: true })).toBe("ended");
+  expect(await t.run((ctx) => ctx.db.query("voiceSignals").collect())).toEqual([]);
+  await expect(setVoice(guest, true)).rejects.toThrow("HOST_ONLY");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  for (const token of [host, guest]) {
+    expect(await join(token)).toEqual({ status: "unavailable" });
+    expect(await t.mutation(internal.voice.register, { token, code, gameId })).toBe("solo");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  await setVoice(host, true);
+  expect(await t.run((ctx) => ctx.db.query("voiceSessions").collect())).toEqual([]);
+  await register(guest);
+  expect(await t.query(api.voice.active, { token: host, code, gameId })).toBe(true);
+});
+
 it("connects automatic listeners only to speakers and lets a listener start talking", async () => {
   const { t, usage, register, gameId, code } = await setup();
   const active = (token: string) => t.query(api.voice.active, { token, code, gameId });
